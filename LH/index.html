@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#020c36">
+<meta name="description" content="吕浩，生日快乐！农历二月十五日，有一封星光来信，等你开启。">
+<title>吕浩，生日快乐 ✦ 星光来信 · 特别版</title>
+<style>
+@font-face{font-family:vibes;src:url("assets/font-vibes.woff2?v=20261228") format('woff2');font-display:swap}
+@font-face{font-family:ink;src:url("assets/font-ink.woff2?v=20261228") format('woff2');font-display:swap}
+@font-face{font-family:pen;src:url("assets/font-pen.woff2?v=20261228") format('woff2');font-display:swap}@font-face{font-family:letterface;src:url("assets/font-letterface.woff2?v=20261228") format('woff2');font-display:swap}@font-face{font-family:hand;src:url("assets/font-hand.woff2?v=20261228") format('woff2');font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body,html,main{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:#010935;color:#ffe4aa;font-family:pen,"STKaiti","Songti SC",serif}
+main{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;touch-action:none;isolation:isolate}
+canvas{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;outline:none}
+main[data-page='0'] canvas,main[data-page='4'] canvas,main[data-page='2'] canvas,main[data-page='1'] canvas{cursor:pointer}
+button{border:0;cursor:pointer;background:transparent;margin:0;padding:0;font:inherit;line-height:1;display:flex;align-items:center;justify-content:center;color:inherit;touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:2px solid #ffe29c;outline-offset:3px}
+header{position:absolute;top:2.55vh;left:5.45vw;right:5.45vw;top:max(env(safe-area-inset-top),2.55vh);left:max(env(safe-area-inset-left),5.45vw);right:max(env(safe-area-inset-right),5.45vw);display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.date{color:#ffe7b4;display:flex;align-items:center;font:17px/1 Georgia,serif;letter-spacing:2.6px;text-shadow:0 0 9px #ffbd7166}
+.date svg{margin-right:9px;filter:drop-shadow(0 0 4px #ffc54988)}
+#sound{pointer-events:auto;width:42px;height:42px;border-radius:100%;border:1px solid #ffe3a985;color:#ffe6b0;background:#07114377;box-shadow:inset 0 0 10px #f5cc7d14;transition:all .25s}
+#sound[aria-pressed=true]{box-shadow:0 0 16px #ffc97c4d,inset 0 0 8px #ffde7c25;border-color:#ffde9b}
+#sound[aria-pressed=true] svg{animation:tune 2s ease-in-out infinite}
+#sound[aria-pressed=true] .slash{display:none}
+#sound:active{transform:scale(.92)}
+@keyframes tune{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(7deg)}}
+footer{left:0;right:0;bottom:3.6vh;bottom:max(3.6vh,env(safe-area-inset-bottom));position:absolute;display:flex;flex-direction:column;align-items:center;gap:10px;gap:clamp(7px,1.75vh,21px);pointer-events:none;transition:opacity .25s}
+footer>*{pointer-events:auto}
+#action{position:relative;min-width:184px;min-width:clamp(184px,25.6vh,244px);height:46px;height:clamp(46px,6.4vh,61px);padding:0 25px;border-radius:80px;color:#5f361b;font-size:17px;font-size:clamp(17px,2.22vh,21px);letter-spacing:2.4px;background:linear-gradient(165deg,#fffbeb 2%,#ffedc5 54%,#fcd595 100%);border:1px solid #ffedc3;box-shadow:0 3px 15px #16082475,0 0 21px #ffbc6673,inset 0 -2px 6px #ffc16080;gap:13px;transition:transform .24s,box-shadow .24s}
+#action:before{content:"";position:absolute;top:3px;right:3px;bottom:3px;left:3px;inset:3px;border-radius:80px;border:1px solid #b57d3580;pointer-events:none}
+#action:after{content:"";position:absolute;top:-4px;right:-4px;bottom:-4px;left:-4px;inset:-4px;border-radius:80px;border:1px solid #ffe0a39c;pointer-events:none}
+#action svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5;flex-shrink:0}
+#action span{white-space:nowrap;line-height:1.3}
+#action .arrow{width:18px;animation:next 2.2s infinite ease-in-out}
+@keyframes next{50%{transform:translateX(3px)}}
+#action:active{transform:scale(.96)}
+nav{display:flex;align-items:center;position:relative}
+nav button{width:34px;height:34px;position:relative}
+nav button:after{content:"";display:block;width:6px;height:6px;border-radius:50%;box-shadow:0 0 4px #07183b;background:#fff8ebac;transition:all .33s}
+nav button[aria-current=step]:after{background:#ffdd95;transform:rotate(45deg);width:10px;height:10px;border-radius:1px;box-shadow:0 0 9px #ffaf34}
+nav button[aria-current=step]:before{content:"";border:1px solid #ffeba58a;position:absolute;transform:rotate(45deg);width:14px;height:14px}
+.hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#boot{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:23px;background:radial-gradient(ellipse at center,#192d6b,#00082b);font-size:22px;letter-spacing:2px;z-index:9;transition:opacity .32s}
+#boot i{font:44px/1 serif;text-shadow:0 0 26px #ffd97b;animation:tune 1.45s infinite}
+.ready #boot{opacity:0;pointer-events:none}
+@media(hover:hover){#action:hover{box-shadow:0 3px 20px #16082475,0 0 40px #ffbd64b5,inset 0 -2px 6px #ffc16080;transform:translateY(-2px)}nav button:hover:after{background:#ffedbd}}
+@media(min-width:900px){header{left:3.2vw;right:3.2vw;top:4.2vh}.date{font-size:19px}}
+@media(max-height:705px){footer{bottom:1.4vh;bottom:max(1.4vh,env(safe-area-inset-bottom));gap:7px}#action{height:42px;font-size:16px;min-width:173px}nav button{height:29px}#sound{width:37px;height:37px}header{top:2vh;top:max(2vh,env(safe-area-inset-top))}}
+@media(max-height:540px){footer{gap:4px;bottom:1.4vh}nav button{height:23px}#action{height:36px;font-size:14px;min-width:158px;padding:0 18px}#action svg{height:17px;width:17px}.date{font-size:14px}}@media(max-height:560px) and (orientation:landscape){#action{height:46px;font-size:16.5px;min-width:200px;padding:0 22px}#action svg{height:19px;width:19px}nav button{width:32px;height:32px}#sound{width:38px;height:38px}#flow{height:32px;font-size:12.5px}footer{gap:15px;bottom:2.8vh;bottom:max(2.8vh,env(safe-area-inset-bottom))}header{top:3.4vh;top:max(3.4vh,env(safe-area-inset-top))}}
+@media(max-height:425px) and (orientation:landscape){footer{flex-direction:row;justify-content:center;gap:12px;bottom:3.5vh}header{top:4vh}nav button{width:25px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+:root{color-scheme:only light;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{forced-color-adjust:none}
+#action{isolation:isolate;background-color:#ffe8bd;color:#55301a;-webkit-text-fill-color:#55301a;border-color:#ffedc3}
+#action:disabled{pointer-events:none}
+#action.waiting{opacity:0;visibility:hidden}
+#action{transition:opacity .28s,transform .24s,box-shadow .24s}
+#action .arrow{animation:none}
+#tools{display:flex;pointer-events:auto;align-items:center;gap:11px;transform-origin:100% 0}
+#flow{height:36px;padding:0 12px;gap:6px;letter-spacing:.8px;color:#ffebbf;font-size:14px;background:#081334ab;border:1px solid #ffe3a984;border-radius:40px}
+#flow[hidden]{display:none}
+#flow svg{width:13px;height:14px;fill:currentColor}
+.date{transform-origin:0 0}
+#tools,.date{transform:scale(var(--z,1))}
+footer{transform:scale(var(--z,1));transform-origin:50% 100%}
+@media (min-width:530px) and (orientation:portrait){
+ header{top:2.6vh;top:max(2.6vh,env(safe-area-inset-top));left:5.4vw;right:5.4vw}
+ footer{gap:11px;bottom:2.9vh;bottom:max(2.9vh,env(safe-area-inset-bottom))}
+ #action{font-size:19px;min-width:209px;height:52px}
+}
+@media(max-width:349px){#flow{font-size:13px;padding:0 9px}#tools{gap:6px}}
+@media(max-height:600px) and (orientation:landscape){#flow{height:31px;font-size:12px}#sound{height:33px;width:33px}}
+
+
+#boot p{margin:0;padding:0 24px;max-width:86vw;text-align:center;font:15px/1.7 pen,"STKaiti","Songti SC",serif;letter-spacing:1px;color:#ffe7b4d9;min-height:1.7em}
+#boot button{margin-top:2px;padding:10px 22px;border-radius:28px;border:1px solid #ffe3a985;background:#0b1746d9;color:#ffe7b4;font:15px/1.3 pen,"STKaiti","Songti SC",serif;letter-spacing:1px;box-shadow:0 0 18px #ffc97c33}
+#boot button:active{transform:scale(.95)}
+</style><script>
+(function(){
+ var w=window;
+ function msg(text){var m=document.getElementById('bootMsg');if(m)m.textContent=text}
+ w.__lhProgress=function(text){var c=document.getElementById('card');if((c&&c.classList.contains('ready'))||w.__lhFailed)return;msg(text)};
+ w.__lhFail=function(text){
+  var c=document.getElementById('card');if(c&&c.classList.contains('ready'))return;
+  w.__lhFailed=true;msg(text);
+  var boot=document.getElementById('boot');if(!boot)return;
+  var b=document.getElementById('bootRetry');
+  if(!b){
+   b=document.createElement('button');b.id='bootRetry';b.type='button';b.textContent='重新加载';
+   b.onclick=function(){b.disabled=true;b.textContent='正在重试…';try{location.reload()}catch(e){location.href=location.href}};
+   boot.appendChild(b);
+  }
+ };
+ w.addEventListener('error',function(e){
+  var t=e&&e.target;
+  if(t&&t.tagName==='SCRIPT'){w.__lhFail('页面脚本加载失败，请检查网络后点击重试');return}
+  if(!t&&e&&e.message){var c=document.getElementById('card');if(c&&!c.classList.contains('ready'))w.__lhFail('页面初始化失败，请点击重试；如仍无法打开，请点右上角「···」选择在浏览器打开')}
+ },true);
+ document.addEventListener('DOMContentLoaded',function(){
+  setTimeout(function(){var c=document.getElementById('card');if(c&&!c.classList.contains('ready')&&!w.__lhFailed&&!w.__lhStarted)msg('正在加载页面脚本…')},6000);
+  setTimeout(function(){var c=document.getElementById('card');if(c&&!c.classList.contains('ready')&&!w.__lhFailed)msg('网络较慢，仍在加载…也可点右上角「···」选择在浏览器打开')},16000);
+  setTimeout(function(){var c=document.getElementById('card');if(c&&!c.classList.contains('ready')&&!w.__lhFailed)w.__lhFail('加载超时，请点击重试；如仍无法打开，请点右上角「···」选择在浏览器打开')},45000);
+ });
+})();
+</script>
+</head>
+<body>
+<main id="card" data-page="0">
+<canvas id="scene" role="button" tabindex="0" aria-label="吕浩，生日快乐。打开生日来信"></canvas>
+<header>
+<div class="date" aria-label="农历二月十五日"><svg width="25" height="27" viewBox="0 0 28 29" fill="currentColor" aria-hidden="true"><path d="M19.8 23.7A11.5 11.5 0 0 1 11.4 2.5 11 11 0 0 0 24.6 20a12 12 0 0 1-4.8 3.7Z"/><path d="M19.4 1.5c.6 5.2 1.1 6 5.6 6.5-4.5.7-5 1.2-5.6 6.5C18.8 9.2 18.3 8.7 14 8c4.3-.5 4.8-1.3 5.4-6.5M25 12l.7 2.3L28 15l-2.3.7L25 18l-.7-2.3L22 15l2.3-.7Z"/></svg>农历二月十五日</div>
+<div id="tools"><button id="flow" hidden></button><button id="sound" aria-label="播放音乐" aria-pressed="false">
+<svg width="23" height="23" viewBox="0 0 26 26" fill="currentColor" aria-hidden="true"><path d="M9 18V6.6L21 4v11.3M9.5 9.4l11-2.3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="6" cy="19" rx="4" ry="3" transform="rotate(-16 6 19)"/><ellipse cx="18" cy="16.5" rx="4" ry="3" transform="rotate(-16 18 16.5)"/><path class="slash" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" d="m4 3.6 18.6 18.6"/></svg>
+</button></div>
+</header>
+<footer>
+<button id="action"><svg id="symbol" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="caption">开启生日祝福</span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-6-6 6 6-6 6"/></svg></button>
+<nav aria-label="选择祝福"></nav>
+</footer>
+<section id="boot" aria-hidden="true"><i>✦</i><b>吕浩，生日快乐</b><p id="bootMsg">正在加载星光…</p><noscript>请使用系统浏览器打开贺卡，或播放随附的竖屏视频。</noscript></section>
+<div class="hidden" id="live" role="status" aria-live="polite"></div>
+<audio id="bgm" loop preload="none" playsinline src="assets/bgm.mp3?v=20261228"></audio>
+</main>
+<script src="app.js?v=20261228" onerror="window.__lhFail&&window.__lhFail('页面脚本加载失败，请检查网络后点击重试')"></script>
+
+<!-- Font licenses
+Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+—————————————————————————————-
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+—————————————————————————————-
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting — in part or in whole — any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Copyright 2024 The LXGW WenKai Project Authors (https://github.com/lxgw/LxgwWenkaiTC) LXGWWenKaiTC-Regular.ttf: Copyright 2024 The LXGW WenKai Project Authors (https://github.com/lxgw/LxgwWenkaiTC) LXGWWenKaiTC-Bold.ttf: Copyright 2024 The LXGW WenKai Project Authors (https://github.com/lxgw/LxgwWenkaiTC)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+—————————————————————————————-
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+—————————————————————————————-
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting — in part or in whole — any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Copyright 2018 The MaShanZheng Project Authors (https://github.com/googlefonts/mashanzheng)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+—————————————————————————————-
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+—————————————————————————————-
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting — in part or in whole — any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+-->
+</body></html>

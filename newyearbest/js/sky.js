@@ -3,8 +3,11 @@
    - 使用独立透明画布，叠在烟花拖尾之上、主火花之下
    - 星星：上半天空更密、大小错落、柔和多色、呼吸闪烁、明暗流动；
           一部分星星会在各自附近小范围游走并忽明忽暗，一部分星星会周期性地淡出消失、再淡入出现
-   - 星座：北斗七星、仙后座、猎户座、天鹅座、天琴座、天鹰座、御夫座、狮子座，
-          使用真实星位连线；名称默认隐藏，悬停/触摸时突出并显示，每分钟自动轮播展示
+   - 星座：完整十二星座 + 原有经典星座；每次显示 5 个（4 个十二星座 + 1 个经典星座），
+          每分钟整批切换，三分钟覆盖全部十二星座；虚线每 7 秒一个循环（显示约 4 秒、隐藏约 3 秒）
+   - 交互：鼠标碰到或手指触摸时，该星座连线由虚线收拢为实线并高亮，名称淡入显示
+   - 星宿：完整二十八宿，按四象分组，每分钟轮换展示一宿；名称默认隐藏，
+          悬停/触摸时突出并显示，并参与每分钟一次的随机强调切换
    - 雪花：由小变大，远慢近快，带自然风摆与景深；每飘雪 1 分钟、停 2 分钟
    - 流星：从屏幕一侧飞入、横贯整屏并从另一侧完整离开，带更长的渐隐彩色尾迹
           和星屑
@@ -44,19 +47,38 @@
 
     let nextMeteorAt = null;
 
-    /* 星座交互：默认不显示名称；悬停/触摸时高亮，且每分钟自动轮播展示下一个星座 */
+    /* 星座 / 星宿交互：默认不显示名称；悬停/触摸时高亮；每分钟随机切换强调对象 */
     const SHOWCASE_INTERVAL = 60 * 1000;
     const SHOWCASE_DURATION = 8 * 1000;
     const SHOWCASE_FIRST_DELAY = 4 * 1000;
     const TOUCH_LINGER = 1600;
+    // 星座连线虚线：亮 4 秒 → 隐 3 秒，首尾各用 0.6 秒柔和淡入淡出
+    const LINE_VISIBLE_MS = 4000;
+    const LINE_HIDDEN_MS = 3000;
+    const LINE_FADE_MS = 600;
+    // 星座换批过渡：先淡出旧的一批，再淡入新的一批
+    const BATCH_FADE_OUT = 1100;
+    const BATCH_FADE_IN = 1400;
     let showcaseClockStart = null;
     let nextShowcaseAt = 0;
-    let showcaseIndex = -1;
+    let showcaseId = null;
+    let lastShowcaseId = null;
     let showcaseUntil = 0;
-    let mouseHoverIndex = -1;
-    let touchHoverIndex = -1;
+    let showcaseEvents = 0;
+    let batchAlpha = 1;
+    let batchTransitionPhase = null;   // null | 'out' | 'in'
+    let batchTransitionStart = 0;
+    let mansionPatternIndex = -1;
+    let mansionSlot = null;
+    let zodiacDeck = [];
+    let zodiacDeckPos = 0;
+    let currentZodiacGroup = -1;
+    let classicPatternIndex = -1;
+    let mouseHoverId = null;
+    let touchHoverId = null;
     let activeTouchId = null;
     let touchHoverUntil = 0;
+    let lineCycleStart = null;
 
     /* 轻量自适应降载：持续低帧率时自动减少细碎光效，保证游走和流星顺滑 */
     let averageFrameMs = 16.7;
@@ -288,7 +310,8 @@
 
     function buildStars() {
         const area = width * height;
-        const count = Math.round(clamp(area / 2100, 190, 880));
+        // 增加不参与星座连线的“无用”装饰星数量，让夜空更饱满
+        const count = Math.round(clamp(area / 1500, 260, 1100));
         stars = [];
 
         for (let i = 0; i < count; i++) {
@@ -505,118 +528,19 @@
     }
 
     /* --------------------------------------------------------
-       一（续）、真实星座：北斗七星、仙后座、猎户座、天鹅座、天琴座、天鹰座、御夫座、狮子座
+       一（续）、真实星座：十二星座（每次 4 个）+ 经典星座（每次 1 个）+ 二十八宿轮换位
        -------------------------------------------------------- */
-    const CONSTELLATION_PATTERNS = [
-        {
-            name: '北 斗 七 星',
-            aspect: 0.82,
-            stars: [
-                { x: 0.02, y: 0.42, radius: 1.55, rgb: [186, 214, 255] },  // 摇光
-                { x: 0.24, y: 0.52, radius: 1.75, rgb: [232, 238, 255] },  // 开阳
-                { x: 0.45, y: 0.45, radius: 1.85, rgb: [214, 230, 255] },  // 玉衡
-                { x: 0.64, y: 0.31, radius: 1.45, rgb: [240, 240, 255] },  // 天权
-                { x: 0.67, y: 0.74, radius: 1.75, rgb: [194, 224, 255] },  // 天玑
-                { x: 0.93, y: 0.80, radius: 1.85, rgb: [255, 224, 166] },  // 天璇
-                { x: 0.96, y: 0.38, radius: 2.05, rgb: [255, 204, 142] }   // 天枢
-            ],
-            lines: [[0, 1], [1, 2], [2, 3], [3, 6], [6, 5], [5, 4], [4, 3]]
-        },
-        {
-            name: '仙 后 座',
-            aspect: 0.82,
-            stars: [
-                { x: 0.05, y: 0.38, radius: 1.5, rgb: [255, 226, 172] },
-                { x: 0.28, y: 0.76, radius: 1.85, rgb: [255, 184, 132] },
-                { x: 0.50, y: 0.24, radius: 1.8, rgb: [224, 232, 255] },
-                { x: 0.72, y: 0.72, radius: 1.6, rgb: [190, 215, 255] },
-                { x: 0.95, y: 0.30, radius: 1.5, rgb: [166, 202, 255] }
-            ],
-            lines: [[0, 1], [1, 2], [2, 3], [3, 4]]
-        },
-        {
-            name: '猎 户 座',
-            aspect: 1.06,
-            stars: [
-                { x: 0.50, y: 0.00, radius: 1.25, rgb: [206, 224, 255] },  // 觜宿一
-                { x: 0.22, y: 0.17, radius: 2.15, rgb: [255, 172, 122] },  // 参宿四
-                { x: 0.77, y: 0.23, radius: 1.85, rgb: [206, 226, 255] },  // 参宿五
-                { x: 0.41, y: 0.55, radius: 1.65, rgb: [174, 220, 255] },  // 参宿一
-                { x: 0.53, y: 0.53, radius: 1.78, rgb: [194, 230, 255] },  // 参宿二
-                { x: 0.65, y: 0.50, radius: 1.65, rgb: [168, 210, 255] },  // 参宿三
-                { x: 0.27, y: 1.02, radius: 1.85, rgb: [204, 224, 255] },  // 参宿六
-                { x: 0.76, y: 1.00, radius: 2.1, rgb: [160, 205, 255] }    // 参宿七
-            ],
-            lines: [[0, 1], [0, 2], [1, 3], [2, 5], [3, 4], [4, 5], [3, 6], [5, 7], [6, 7]]
-        },
-        {
-            name: '天 鹅 座',
-            aspect: 0.96,
-            stars: [
-                { x: 0.44, y: 0.04, radius: 2.15, rgb: [188, 216, 255] },  // 天津四
-                { x: 0.48, y: 0.44, radius: 1.7, rgb: [236, 234, 255] },   // 天津一
-                { x: 0.52, y: 0.91, radius: 1.5, rgb: [255, 208, 142] },   // 辇道增七
-                { x: 0.05, y: 0.56, radius: 1.55, rgb: [255, 196, 138] },  // 天津九
-                { x: 0.94, y: 0.34, radius: 1.7, rgb: [186, 214, 255] }    // 天津二
-            ],
-            lines: [[0, 1], [1, 2], [3, 1], [1, 4]]
-        },
-        {
-            name: '天 琴 座',
-            aspect: 0.96,
-            stars: [
-                { x: 0.46, y: 0.06, radius: 2.2, rgb: [194, 220, 255] },   // 织女一
-                { x: 0.29, y: 0.43, radius: 1.4, rgb: [222, 230, 255] },   // 渐台二
-                { x: 0.40, y: 0.78, radius: 1.5, rgb: [204, 222, 255] },   // 渐台三
-                { x: 0.66, y: 0.74, radius: 1.45, rgb: [255, 198, 150] },
-                { x: 0.72, y: 0.37, radius: 1.35, rgb: [220, 230, 255] }
-            ],
-            lines: [[0, 1], [0, 4], [1, 2], [2, 3], [3, 4]]
-        },
-        {
-            name: '天 鹰 座',
-            aspect: 0.8,
-            stars: [
-                { x: 0.48, y: 0.35, radius: 2.2, rgb: [224, 234, 255] },   // 河鼓二（牛郎星）
-                { x: 0.35, y: 0.24, radius: 1.5, rgb: [255, 206, 150] },   // 河鼓三
-                { x: 0.61, y: 0.45, radius: 1.45, rgb: [206, 222, 255] },  // 河鼓一
-                { x: 0.16, y: 0.68, radius: 1.4, rgb: [198, 218, 255] },
-                { x: 0.78, y: 0.72, radius: 1.45, rgb: [230, 232, 255] },
-                { x: 0.92, y: 0.44, radius: 1.4, rgb: [196, 216, 255] }
-            ],
-            lines: [[1, 0], [0, 2], [0, 3], [2, 4], [0, 5]]
-        },
-        {
-            name: '御 夫 座',
-            aspect: 0.9,
-            stars: [
-                { x: 0.27, y: 0.14, radius: 2.2, rgb: [255, 226, 160] },   // 五车二
-                { x: 0.57, y: 0.07, radius: 1.7, rgb: [214, 228, 255] },   // 五车三
-                { x: 0.82, y: 0.34, radius: 1.5, rgb: [224, 232, 255] },   // 五车四
-                { x: 0.67, y: 0.80, radius: 1.55, rgb: [255, 214, 154] },  // 五车一
-                { x: 0.21, y: 0.74, radius: 1.65, rgb: [206, 224, 255] }   // 五车五
-            ],
-            lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]]
-        },
-        {
-            name: '狮 子 座',
-            aspect: 1.0,
-            stars: [
-                { x: 0.82, y: 0.62, radius: 2.1, rgb: [188, 216, 255] },   // 轩辕十四
-                { x: 0.64, y: 0.54, radius: 1.45, rgb: [230, 232, 255] },  // 轩辕十三
-                { x: 0.48, y: 0.43, radius: 1.85, rgb: [255, 218, 150] },  // 轩辕十二
-                { x: 0.36, y: 0.31, radius: 1.5, rgb: [214, 226, 255] },   // 轩辕十一
-                { x: 0.25, y: 0.22, radius: 1.4, rgb: [230, 230, 255] },   // 轩辕十
-                { x: 0.18, y: 0.37, radius: 1.5, rgb: [255, 214, 156] },   // 轩辕九
-                { x: 0.92, y: 0.73, radius: 1.95, rgb: [194, 216, 255] },  // 五帝座一
-                { x: 0.64, y: 0.80, radius: 1.6, rgb: [224, 232, 255] },   // 西上相
-                { x: 0.79, y: 0.90, radius: 1.45, rgb: [218, 226, 255] }   // 西次相
-            ],
-            lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 7], [7, 8], [8, 6], [0, 6]]
-        }
-    ];
+    // 精确星图数据由 js/sky-patterns.js 根据真实星表生成（赤经赤纬切平面投影）
+    const SKY_PATTERN_DATA = window.SKY_PATTERNS || { classic: [], zodiac: [], mansions: [] };
+    const CONSTELLATION_PATTERNS = SKY_PATTERN_DATA.classic;
+    const ZODIAC_PATTERNS = SKY_PATTERN_DATA.zodiac;
+    const MANSION_PATTERNS = SKY_PATTERN_DATA.mansions;
 
-    CONSTELLATION_PATTERNS.forEach(pattern => {
+    const ZODIAC_GROUPS = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]];
+    // 原有经典星座轮换池（排除同时属于十二星座的狮子座，避免重复）
+    const CLASSIC_POOL = [0, 1, 2, 3, 4, 5, 6];
+
+    CONSTELLATION_PATTERNS.concat(ZODIAC_PATTERNS, MANSION_PATTERNS).forEach(pattern => {
         pattern.stars.forEach(star => {
             const color = { r: star.rgb[0], g: star.rgb[1], b: star.rgb[2] };
             color.rgb = star.rgb.join(',');
@@ -626,23 +550,32 @@
         });
     });
 
-    function addConstellation(pattern, x, y, size) {
-        const scale = clamp(size / 185, 0.86, 1.35);
+    function addConstellation(pattern, centerX, topY, maxSize, starBoost) {
+        // 真实星图数据按最长边归一化：图案的实际宽高比由真实赤经赤纬决定，绝不再拉伸变形
+        const scale = clamp(maxSize / 175, 0.88, 1.4) * (starBoost || 1);
+        const widthRatio = pattern.widthRatio != null ? pattern.widthRatio : 1;
+        const heightRatio = pattern.heightRatio != null ? pattern.heightRatio : (pattern.aspect || 0.8);
+        const drawWidth = maxSize * widthRatio;
+        const drawHeight = maxSize * heightRatio;
+        const x = centerX - drawWidth / 2;
+        const y = topY;
         return {
             name: pattern.name,
             x: x,
             y: y,
-            size: size,
-            aspect: pattern.aspect,
+            size: maxSize,
+            width: drawWidth,
+            height: drawHeight,
+            aspect: drawWidth > 0 ? drawHeight / drawWidth : 1,
             lines: pattern.lines,
             linePhase: rand(0, TAU),
             highlight: 0,
             stars: pattern.stars.map(star => ({
-                x: x + star.x * size,
-                y: y + star.y * size,
+                x: x + star.x * maxSize,
+                y: y + star.y * maxSize,
                 radius: star.radius * scale,
                 color: star.color,
-                alpha: clamp(0.74 + star.radius * 0.1, 0.82, 1),
+                alpha: clamp(0.72 + star.radius * 0.12, 0.8, 1),
                 haloSize: star.radius * scale * rand(8.5, 12),
                 haloAlpha: rand(0.24, 0.4),
                 twinkleSpeed: rand(0.00045, 0.00095),
@@ -651,98 +584,253 @@
         };
     }
 
-    function buildConstellations() {
-        constellations = [];
-        const landscape = width / height >= 1.18;
-        const patterns = CONSTELLATION_PATTERNS;
-        const placed = new Array(patterns.length);
-        const add = (index, x, y, size) => {
-            placed[index] = addConstellation(patterns[index], x, y, size);
-        };
-
-        if (landscape) {
-            // 左侧：北斗七星、天琴座、天鹰座
-            add(0, width * 0.06, height * 0.065, clamp(width * 0.155, 170, 275));
-            add(4, width * 0.075, height * 0.34, clamp(width * 0.075, 68, 112));
-            add(5, width * 0.08, height * 0.525, clamp(width * 0.082, 72, 122));
-            // 上方：仙后座、天鹅座
-            add(1, width * 0.39, height * 0.06, clamp(width * 0.125, 140, 215));
-            add(3, width * 0.54, height * 0.06, clamp(width * 0.102, 115, 180));
-            // 右侧：猎户座、御夫座、狮子座
-            add(2, width * 0.70, height * 0.275, clamp(width * 0.095, 110, 170));
-            add(6, width * 0.70, height * 0.515, clamp(width * 0.08, 75, 120));
-            add(7, width * 0.855, height * 0.40, clamp(width * 0.075, 68, 112));
-        } else {
-            // 竖屏：左右两列错开，中间留给“点击开启”和烟花按钮
-            add(0, width * 0.05, height * 0.065, clamp(width * 0.36, 118, 185));
-            add(4, width * 0.06, height * 0.235, clamp(width * 0.20, 70, 105));
-            add(5, width * 0.055, height * 0.365, clamp(width * 0.21, 72, 108));
-            add(6, width * 0.055, height * 0.52, clamp(width * 0.21, 72, 108));
-            add(1, width * 0.41, height * 0.045, clamp(width * 0.28, 100, 158));
-            add(2, width * 0.63, height * 0.24, clamp(width * 0.25, 90, 140));
-            add(3, width * 0.67, height * 0.40, clamp(width * 0.21, 72, 108));
-            add(7, width * 0.65, height * 0.535, clamp(width * 0.22, 75, 112));
+    function shuffleDeck(deck) {
+        for (let i = deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = deck[i]; deck[i] = deck[j]; deck[j] = temp;
         }
-        // 保持固定顺序：北斗七星 → 仙后座 → 猎户座 → 天鹅座 → 天琴座 → 天鹰座 → 御夫座 → 狮子座
-        constellations = placed.filter(Boolean);
+    }
+
+    // 三组十二星座轮换：每组 4 个，每三分钟必定全部出现一次，组内顺序随机
+    function prepareNextZodiacGroup() {
+        if (!zodiacDeck.length) {
+            zodiacDeck = [0, 1, 2];
+            shuffleDeck(zodiacDeck);
+            zodiacDeckPos = 0;
+        }
+        if (zodiacDeckPos >= zodiacDeck.length) {
+            const previousGroup = currentZodiacGroup;
+            const deck = [0, 1, 2];
+            shuffleDeck(deck);
+            if (deck[0] === previousGroup) { const temp = deck[0]; deck[0] = deck[1]; deck[1] = temp; }
+            zodiacDeck = deck;
+            zodiacDeckPos = 0;
+        }
+        currentZodiacGroup = zodiacDeck[zodiacDeckPos++];
+    }
+
+    function pickDifferentFromPool(pool, current) {
+        if (pool.length <= 1) { return pool[0]; }
+        let next;
+        do { next = pool[Math.floor(Math.random() * pool.length)]; } while (next === current);
+        return next;
+    }
+
+    function constellationSlots() {
+        const portrait = width / height < 1.18;
+        if (!portrait) {
+            return [
+                { cx: width * 0.155, top: height * 0.065, max: clamp(width * 0.17, 180, 260) },
+                { cx: width * 0.455, top: height * 0.06, max: clamp(width * 0.155, 155, 230) },
+                { cx: width * 0.635, top: height * 0.065, max: clamp(width * 0.14, 140, 210) },
+                { cx: width * 0.14, top: height * 0.42, max: clamp(width * 0.13, 125, 195) },
+                { cx: width * 0.79, top: height * 0.35, max: clamp(width * 0.15, 145, 225) }
+            ];
+        }
+        return [
+            { cx: width * 0.26, top: height * 0.06, max: clamp(width * 0.42, 130, 180) },
+            { cx: width * 0.81, top: height * 0.19, max: clamp(width * 0.32, 110, 145) },
+            { cx: width * 0.18, top: height * 0.35, max: clamp(width * 0.27, 98, 135) },
+            { cx: width * 0.80, top: height * 0.41, max: clamp(width * 0.28, 100, 140) },
+            { cx: width * 0.16, top: height * 0.54, max: clamp(width * 0.26, 95, 130) }
+        ];
+    }
+
+    function buildConstellations() {
+        if (currentZodiacGroup < 0) { prepareNextZodiacGroup(); }
+        if (classicPatternIndex < 0) {
+            classicPatternIndex = CLASSIC_POOL[Math.floor(Math.random() * CLASSIC_POOL.length)];
+        }
+        if (mansionPatternIndex < 0 || mansionPatternIndex >= MANSION_PATTERNS.length) {
+            mansionPatternIndex = Math.floor(Math.random() * MANSION_PATTERNS.length);
+        }
+
+        const slots = constellationSlots();
+        const group = ZODIAC_GROUPS[currentZodiacGroup];
+        const built = [];
+
+        // 4 个十二星座
+        for (let i = 0; i < 4; i++) {
+            const patternIndex = group[i];
+            const slot = slots[i];
+            const item = addConstellation(ZODIAC_PATTERNS[patternIndex], slot.cx, slot.top, slot.max);
+            item.id = 'z' + patternIndex;
+            built.push(item);
+        }
+        // 第 5 个位置保留给一个原有经典星座，每分钟随机换一个
+        const classicSlot = slots[4];
+        const classic = addConstellation(CONSTELLATION_PATTERNS[classicPatternIndex], classicSlot.cx, classicSlot.top, classicSlot.max);
+        classic.id = 'k' + classicPatternIndex;
+        built.push(classic);
+        constellations = built;
+
+        // 二十八宿轮换位：画面下方中央安静展示一宿，名称同样默认隐藏
+        createMansionSlot();
+    }
+
+    // 每分钟切换：换到下一组十二星座 + 换一个经典星座 + 换一宿
+    function switchConstellationBatch() {
+        prepareNextZodiacGroup();
+        classicPatternIndex = pickDifferentFromPool(CLASSIC_POOL, classicPatternIndex);
+        if (MANSION_PATTERNS.length > 1) {
+            let next = Math.floor(Math.random() * MANSION_PATTERNS.length);
+            if (next === mansionPatternIndex) {
+                next = (next + 1 + Math.floor(Math.random() * (MANSION_PATTERNS.length - 1))) % MANSION_PATTERNS.length;
+            }
+            mansionPatternIndex = next;
+        }
+        mouseHoverId = null;
+        touchHoverId = null;
+        buildConstellations();
+    }
+
+    function createMansionSlot() {
+        const pattern = MANSION_PATTERNS[mansionPatternIndex];
+        const landscape = width / height >= 1.18;
+        // 星宿比之前明显放大：电脑约 130～190px、竖屏手机约 140～185px 的星图尺度
+        const maxSize = landscape ? clamp(width * 0.115, 130, 190) : clamp(width * 0.42, 140, 185);
+        const centerX = landscape ? width * 0.385 : width * 0.60;
+        const topY = landscape ? height * 0.43 : height * 0.61;
+        const slot = addConstellation(pattern, centerX, topY, maxSize, 1.12);
+        slot.id = 'm';
+        slot.isMansion = true;
+        slot.patternIndex = mansionPatternIndex;
+        slot.group = pattern.group;
+        slot.displayName = pattern.name + ' · ' + pattern.group;
+        mansionSlot = slot;
+    }
+
+    function allSkyPatterns() {
+        return mansionSlot ? constellations.concat(mansionSlot) : constellations;
+    }
+
+    function smoothStep(value) {
+        const t = clamp(value, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    // 在当前批次里随机挑一个与上次不同的星座或星宿作为高亮对象
+    function chooseShowcase(time) {
+        const pool = constellations.map(c => c.id);
+        pool.push('m');
+        const candidates = lastShowcaseId === null ? pool : pool.filter(id => id !== lastShowcaseId);
+        showcaseId = candidates[Math.floor(Math.random() * candidates.length)];
+        lastShowcaseId = showcaseId;
+        showcaseUntil = time + SHOWCASE_DURATION;
+    }
+
+    function updateBatchTransition(time) {
+        if (batchTransitionPhase === 'out') {
+            const progress = clamp((time - batchTransitionStart) / BATCH_FADE_OUT, 0, 1);
+            batchAlpha = 1 - smoothStep(progress);
+            if (progress >= 1) {
+                switchConstellationBatch();
+                batchTransitionPhase = 'in';
+                batchTransitionStart = time;
+                batchAlpha = 0;
+                chooseShowcase(time);
+            }
+        } else if (batchTransitionPhase === 'in') {
+            const progress = clamp((time - batchTransitionStart) / BATCH_FADE_IN, 0, 1);
+            batchAlpha = smoothStep(progress);
+            if (progress >= 1) {
+                batchTransitionPhase = null;
+                batchAlpha = 1;
+            }
+        } else {
+            batchAlpha = 1;
+        }
     }
 
     function drawConstellations(time, dt) {
         if (!constellations.length) { return; }
 
         // 手指抬起后名称短暂保留，方便看清；超时后恢复默认隐藏
-        if (activeTouchId === null && touchHoverIndex >= 0 && time >= touchHoverUntil) {
-            touchHoverIndex = -1;
+        if (activeTouchId === null && touchHoverId !== null && time >= touchHoverUntil) {
+            touchHoverId = null;
         }
-        const hoveredIndex = mouseHoverIndex >= 0 ? mouseHoverIndex : touchHoverIndex;
 
-        // 每隔一分钟，自动轮播展示下一个星座约 8 秒
+        // 每隔一分钟：旧批次淡出→切换下一批 4+1 星座和下一宿→新批次淡入，
+        // 同时随机强调一个不同于上次的星座或星宿约 8 秒
         if (showcaseClockStart === null) {
             showcaseClockStart = time;
             nextShowcaseAt = time + SHOWCASE_FIRST_DELAY;
         }
         if (time >= nextShowcaseAt) {
-            showcaseIndex = (showcaseIndex + 1) % constellations.length;
-            showcaseUntil = time + SHOWCASE_DURATION;
+            if (showcaseEvents === 0) {
+                // 第一次只做随机高亮，保留页面初始这一批星座和星宿
+                chooseShowcase(time);
+            } else if (batchTransitionPhase === null) {
+                // 之后每分钟开始一次淡出→换批→淡入过渡
+                batchTransitionPhase = 'out';
+                batchTransitionStart = time;
+            }
             nextShowcaseAt = time + SHOWCASE_INTERVAL;
+            showcaseEvents++;
         }
-        const featuredIndex = hoveredIndex >= 0
-            ? hoveredIndex
-            : (time < showcaseUntil ? showcaseIndex : -1);
+        updateBatchTransition(time);
+
+        const hoveredId = mouseHoverId !== null ? mouseHoverId : touchHoverId;
+        const featuredId = hoveredId !== null
+            ? hoveredId
+            : (time < showcaseUntil ? showcaseId : null);
+
+        // 星座虚线节奏：显示约 4 秒 → 隐藏约 3 秒，循环往复（选中时始终可见）
+        if (lineCycleStart === null) { lineCycleStart = time; }
+        const lineCycle = LINE_VISIBLE_MS + LINE_HIDDEN_MS;
+        let linePos = (time - lineCycleStart) % lineCycle;
+        if (linePos < 0) { linePos += lineCycle; }
+        let lineBlink;
+        if (linePos < LINE_VISIBLE_MS) {
+            lineBlink = linePos < LINE_FADE_MS ? linePos / LINE_FADE_MS : 1;
+        } else {
+            const hidePos = linePos - LINE_VISIBLE_MS;
+            lineBlink = hidePos < LINE_FADE_MS ? 1 - hidePos / LINE_FADE_MS : 0;
+        }
 
         const labelSize = clamp(width * 0.0095, 10.5, 14.5);
         const ease = dt > 0 ? Math.min(1, dt / 170) : 0.2;
         ctx.save();
+        const items = allSkyPatterns();
 
-        for (let i = 0; i < constellations.length; i++) {
-            const c = constellations[i];
-            const targetHighlight = i === featuredIndex ? 1 : 0;
+        for (let i = 0; i < items.length; i++) {
+            const c = items[i];
+            const targetHighlight = c.id === featuredId ? 1 : 0;
             c.highlight += (targetHighlight - c.highlight) * ease;
             if (Math.abs(c.highlight - targetHighlight) < 0.002) { c.highlight = targetHighlight; }
             const hl = clamp(c.highlight, 0, 1);
             const flow = 0.5 + 0.5 * Math.sin(time * 0.00082 - c.x * 0.002 + c.linePhase);
 
-            // 默认只有很淡的连线；选中时线条变亮、变粗，形成明显突出
-            ctx.globalAlpha = 1;
-            ctx.lineWidth = clamp(c.size * 0.0042, 0.55, 1.05) * (1 + hl * 0.75);
-            ctx.lineCap = 'round';
-            const lineR = Math.round(168 + hl * 48);
-            const lineG = Math.round(198 + hl * 32);
-            ctx.strokeStyle = 'rgba(' + lineR + ',' + lineG + ',255,' + (0.11 + flow * 0.035 + hl * 0.5).toFixed(3) + ')';
-            ctx.beginPath();
-            for (let j = 0; j < c.lines.length; j++) {
-                const from = c.stars[c.lines[j][0]];
-                const to = c.stars[c.lines[j][1]];
-                ctx.moveTo(from.x, from.y);
-                ctx.lineTo(to.x, to.y);
+            // 默认是循环明灭的虚线；被鼠标/手指碰到或自动高亮时，间隙收拢成实线
+            const lineVisibility = Math.max(lineBlink, hl);
+            if (batchAlpha > 0.006 && lineVisibility > 0.012) {
+                ctx.globalAlpha = 1;
+                ctx.lineWidth = clamp(c.size * 0.0042, 0.55, 1.05) * (1 + hl * 0.75);
+                ctx.lineCap = 'round';
+                const dash = clamp(c.size * 0.032, 2.5, 6.5) * (1 + hl * 0.25);
+                const gap = clamp(c.size * 0.038, 3, 7.5) * Math.max(0, 1 - hl * 1.02);
+                if (hl >= 0.97) { ctx.setLineDash([]); }
+                else { ctx.setLineDash([dash, Math.max(0.6, gap)]); }
+                const lineR = Math.round(168 + hl * 48);
+                const lineG = Math.round(198 + hl * 32);
+                const lineAlpha = ((0.11 + flow * 0.035) * lineBlink + hl * 0.5) * batchAlpha;
+                ctx.strokeStyle = 'rgba(' + lineR + ',' + lineG + ',255,' + lineAlpha.toFixed(3) + ')';
+                ctx.beginPath();
+                for (let j = 0; j < c.lines.length; j++) {
+                    const from = c.stars[c.lines[j][0]];
+                    const to = c.stars[c.lines[j][1]];
+                    ctx.moveTo(from.x, from.y);
+                    ctx.lineTo(to.x, to.y);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
             }
-            ctx.stroke();
 
-            // 星座里的每一颗真实亮星
+            // 星座 / 星宿里的每一颗真实亮星
             for (let j = 0; j < c.stars.length; j++) {
                 const star = c.stars[j];
                 const breathe = 0.5 + 0.5 * Math.sin(time * star.twinkleSpeed + star.phase);
-                const alpha = clamp(star.alpha * (0.55 + 0.28 * breathe + 0.1 * flow + hl * 0.15), 0, 1);
+                const alpha = clamp(star.alpha * (0.55 + 0.28 * breathe + 0.1 * flow + hl * 0.15) * batchAlpha, 0, 1);
                 const haloSize = star.haloSize * (0.9 + breathe * 0.2) * (1 + hl * 0.55);
                 ctx.globalAlpha = clamp(alpha * star.haloAlpha * (1 + hl * 0.9), 0, 1);
                 ctx.drawImage(star.color.glow, star.x - haloSize / 2, star.y - haloSize / 2, haloSize, haloSize);
@@ -762,17 +850,18 @@
                 }
             }
 
-            // 默认隐藏名称，只在悬停、触摸或自动轮播高亮时淡入显示
-            if (hl > 0.015) {
+            // 默认隐藏名称，只在悬停、触摸或自动切换高亮时淡入显示
+            if (hl * batchAlpha > 0.015) {
                 const fontSize = labelSize * (0.96 + hl * 0.12);
+                const labelText = c.group ? c.name + ' · ' + c.group : c.name;
                 ctx.globalAlpha = 1;
                 ctx.font = '400 ' + fontSize.toFixed(1) + 'px "NewYearKai", "KaiTi", "STKaiti", serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'top';
-                ctx.shadowColor = 'rgba(126, 166, 255, ' + (0.55 * hl).toFixed(3) + ')';
-                ctx.shadowBlur = 8 * hl;
-                ctx.fillStyle = 'rgba(226, 238, 255, ' + clamp(hl * (0.82 + flow * 0.1), 0, 1).toFixed(3) + ')';
-                ctx.fillText(c.name, c.x + c.size * 0.5, c.y + c.size * c.aspect + clamp(c.size * 0.075, 14, 20) + hl * 2);
+                ctx.shadowColor = 'rgba(126, 166, 255, ' + (0.55 * hl * batchAlpha).toFixed(3) + ')';
+                ctx.shadowBlur = 8 * hl * batchAlpha;
+                ctx.fillStyle = 'rgba(226, 238, 255, ' + clamp(hl * (0.82 + flow * 0.1) * batchAlpha, 0, 1).toFixed(3) + ')';
+                ctx.fillText(labelText, c.x + c.width * 0.5, c.y + c.height + clamp(c.size * 0.075, 14, 20) + hl * 2);
                 ctx.shadowBlur = 0;
                 ctx.shadowColor = 'transparent';
             }
@@ -795,22 +884,25 @@
         return (px - qx) * (px - qx) + (py - qy) * (py - qy);
     }
 
-    function findConstellationAt(clientX, clientY, pointerType) {
-        if (!constellations.length) { return -1; }
+    function findSkyFeatureAt(clientX, clientY, pointerType) {
+        if (!constellations.length) { return null; }
+        // 批次正在淡出/淡入到几乎不可见时，不响应命中，避免碰到看不见的旧图案
+        if (batchAlpha < 0.35) { return null; }
         const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) { return -1; }
+        if (!rect.width || !rect.height) { return null; }
         const x = (clientX - rect.left) * width / rect.width;
         const y = (clientY - rect.top) * height / rect.height;
-        if (x < -60 || x > width + 60 || y < -60 || y > height + 60) { return -1; }
+        if (x < -60 || x > width + 60 || y < -60 || y > height + 60) { return null; }
 
         const isTouch = pointerType === 'touch' || pointerType === 'pen';
         const starPadding = isTouch ? 34 : 23;
         const linePadding = isTouch ? 24 : 15;
-        let bestIndex = -1;
+        let bestId = null;
         let bestScore = Infinity;
+        const items = allSkyPatterns();
 
-        for (let i = 0; i < constellations.length; i++) {
-            const c = constellations[i];
+        for (let i = 0; i < items.length; i++) {
+            const c = items[i];
             let score = Infinity;
             for (let j = 0; j < c.stars.length; j++) {
                 const star = c.stars[j];
@@ -825,10 +917,10 @@
             }
             if (score < bestScore) {
                 bestScore = score;
-                bestIndex = i;
+                bestId = c.id;
             }
         }
-        return bestScore <= 0 ? bestIndex : -1;
+        return bestScore <= 0 ? bestId : null;
     }
 
     function releaseTouchHover(event) {
@@ -841,9 +933,9 @@
     window.addEventListener('pointermove', function (event) {
         if (event.pointerType === 'touch' || event.pointerType === 'pen') {
             if (activeTouchId !== null && event.pointerId !== activeTouchId) { return; }
-            touchHoverIndex = findConstellationAt(event.clientX, event.clientY, 'touch');
+            touchHoverId = findSkyFeatureAt(event.clientX, event.clientY, 'touch');
         } else if (!event.pointerType || event.pointerType === 'mouse') {
-            mouseHoverIndex = findConstellationAt(event.clientX, event.clientY, 'mouse');
+            mouseHoverId = findSkyFeatureAt(event.clientX, event.clientY, 'mouse');
         }
     }, { passive: true });
 
@@ -851,18 +943,18 @@
         if (event.pointerType === 'touch' || event.pointerType === 'pen') {
             activeTouchId = event.pointerId;
             touchHoverUntil = Infinity;
-            touchHoverIndex = findConstellationAt(event.clientX, event.clientY, 'touch');
+            touchHoverId = findSkyFeatureAt(event.clientX, event.clientY, 'touch');
         } else if (!event.pointerType || event.pointerType === 'mouse') {
-            mouseHoverIndex = findConstellationAt(event.clientX, event.clientY, 'mouse');
+            mouseHoverId = findSkyFeatureAt(event.clientX, event.clientY, 'mouse');
         }
     }, { passive: true });
 
     window.addEventListener('pointerup', releaseTouchHover, { passive: true });
     window.addEventListener('pointercancel', releaseTouchHover, { passive: true });
-    document.documentElement.addEventListener('mouseleave', function () { mouseHoverIndex = -1; });
+    document.documentElement.addEventListener('mouseleave', function () { mouseHoverId = null; });
     window.addEventListener('blur', function () {
-        mouseHoverIndex = -1;
-        touchHoverIndex = -1;
+        mouseHoverId = null;
+        touchHoverId = null;
         touchHoverUntil = 0;
         activeTouchId = null;
     });

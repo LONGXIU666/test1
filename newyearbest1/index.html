@@ -73,9 +73,9 @@
             will-change: opacity, transform;
         }
 
-        /* ========== 右上角月亮（长按 5 秒：隐藏 / 显现全部星星） ==========
+        /* ========== 右上角月亮（长按 3 秒：隐藏 / 显现全部星星） ==========
            外层 .moon 是固定大小的触控热区，内部依次叠放：
-           呼吸光晕（只动画 opacity/transform）→ 月亮本体 → 5 秒进度环 → 提示气泡 */
+           呼吸光晕（只动画 opacity/transform）→ 月亮本体 → 3 秒进度环 → 提示气泡 */
         .moon {
             position: fixed;
             top: clamp(18px, 7vh, 78px);
@@ -134,7 +134,7 @@
             100% { transform: scale(1); }
         }
 
-        /* 长按进度环：按住后 5 秒走满一圈，松手立即归零 */
+        /* 长按进度环：按住后 3 秒走满一圈，松手立即归零 */
         .moon__ring {
             position: absolute;
             left: 50%;
@@ -258,8 +258,8 @@
     <!-- ========== 背景音乐 ========== -->
     <audio id="audioDom" src="./audio/chuang.mp3" preload="auto" loop="loop"></audio>
 
-    <!-- ========== 右上角月亮：长按 5 秒隐藏 / 显现所有星星 ========== -->
-    <div class="moon" id="moonBtn" role="button" tabindex="0" aria-label="长按五秒，隐藏或显现满天星星">
+    <!-- ========== 右上角月亮：长按 3 秒隐藏 / 显现所有星星 ========== -->
+    <div class="moon" id="moonBtn" role="button" tabindex="0" aria-label="长按三秒，隐藏或显现满天星星">
         <span class="moon__halo" aria-hidden="true"></span>
         <img src="./img/moon.png" class="moon__img" alt="" draggable="false">
         <svg class="moon__ring" viewBox="0 0 100 100" aria-hidden="true">
@@ -310,12 +310,11 @@
                         <br>五愿在新的一年里平安! 健康! 快乐! 幸福!🌈
                         <br>
                         <br>隐藏彩蛋:点击屏幕任意地方即可放烟花
-						<br>按住房屋区域左右拖动可以快慢调速
-                        <br>长按右上角月亮5秒,可隐藏/显现满天繁星
+						<br>按住房屋区域左右拖动或点击可以快慢调速
+                        <br>长按右上角月亮3秒,可隐藏/显现满天繁星
                         <br>温馨提示：三十秒后自动隐藏文字						
 						<br>
-						<br>
-						<br>
+						
 						<span id="copyright"></span>
                     </p>
                 </div>
@@ -455,9 +454,9 @@
         });
 
         /* ============================================================
-           长按月亮 5 秒：隐藏 / 显现背景里的全部星星
-           - 按住期间月亮外圈出现 5 秒进度环，松手 / 滑出 / 多点触摸即取消
-           - 同时支持触摸、鼠标和键盘（空格 / 回车按住 5 秒）
+           长按月亮 3 秒：隐藏 / 显现背景里的全部星星
+           - 按住期间月亮外圈出现 3 秒进度环，松手 / 滑出 / 多点触摸即取消
+           - 同时支持触摸、鼠标和键盘（空格 / 回车按住 3 秒）
            - 事件阻止冒泡，长按月亮不会顺带触发烟花
            ============================================================ */
         (function () {
@@ -465,7 +464,7 @@
             if (!moon) { return; }
             var ring = moon.querySelector('.moon__ring-progress');
             var toast = document.getElementById('moonToast');
-            var HOLD_MS = 5000;
+            var HOLD_MS = 3000;
             var RING_LEN = 2 * Math.PI * 46;
             var rafId = 0;
             var holdStart = 0;
@@ -525,7 +524,7 @@
                 var sky = window.NewYearSky;
                 if (!sky) { return; }
                 var hidden = sky.toggleStars();
-                showToast(hidden ? '星星已隐藏 · 再长按 5 秒恢复' : '满天繁星已重新显现');
+                showToast(hidden ? '星星已隐藏 · 再长按 3 秒恢复' : '满天繁星已重新显现');
                 if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
             }
 
@@ -573,7 +572,7 @@
                 if (Date.now() - lastTouchTime >= 900) { cancel(); }
             });
 
-            /* ---------- 键盘（无障碍：按住空格 / 回车 5 秒） ---------- */
+            /* ---------- 键盘（无障碍：按住空格 / 回车 3 秒） ---------- */
             moon.addEventListener('keydown', function (e) {
                 if (e.key !== ' ' && e.key !== 'Enter' && e.keyCode !== 32 && e.keyCode !== 13) { return; }
                 if (e.repeat) { return; }

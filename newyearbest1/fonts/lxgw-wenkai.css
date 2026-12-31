@@ -1,0 +1,29 @@
+@charset "UTF-8";
+
+/* ============================================================
+   霞鹜文楷 LXGW WenKai 1.7.0（SIL Open Font License 1.1）
+   来源：https://www.npmjs.com/package/lxgw-wenkai-webfont
+   ------------------------------------------------------------
+   微信 / 移动端加载优化：
+   原先由 68 个单字切片组成（约 3.4MB、最多 68 次请求），在微信里会拖慢首屏、
+   并在星座名称出现时临时下载生僻字切片。现已把页面实际用到的 925 个字符
+   合并为「常规 400 + 加粗 700」两个 woff2 子集（合计约 390KB），
+   电脑端与手机端读取同一套文件，不再依赖系统自带楷体。
+   完整授权见同目录 OFL.txt。
+   ============================================================ */
+
+@font-face {
+    font-family: "NewYearKai";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("./NewYearKai-Regular.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "NewYearKai";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("./NewYearKai-Bold.woff2") format("woff2");
+}

@@ -14,7 +14,8 @@
           和星屑
    - 显隐控制：window.NewYearSky.setStarsHidden(true/false) / toggleStars()
           长按右上角月亮 5 秒，整层星星（含星座、星宿、游走星、流星、飘雪）淡出，再按 5 秒淡入
-   - 性能：手机 / 微信内置浏览器下自动降低分辨率（DPR ≤ 1.5）并把星空层节流到约 30fps
+   - 性能：手机 / 微信内置浏览器下自动降低分辨率（DPR ≤ 1.5）；帧率由 stage.js 的
+          PerfGovernor 统一决定——性能好的设备 60fps，性能弱的设备自动降到 30fps
    ============================================================ */
 (function () {
     'use strict';
@@ -44,8 +45,17 @@
     })();
     const IS_LITE_DEVICE = IS_WECHAT || IS_COARSE
         || ('ontouchstart' in window && Math.min(window.innerWidth, window.innerHeight) < 900);
-    const MAX_DPR = IS_LITE_DEVICE ? 1.5 : 2;
-    const FRAME_INTERVAL = IS_LITE_DEVICE ? (1000 / 30) : (1000 / 60);
+    const MAX_DPR = IS_WECHAT ? 1.25 : (IS_LITE_DEVICE ? 1.5 : 2);
+    // 帧率档位由 stage.js 的 PerfGovernor 统一决定（好设备 60fps，弱设备 30fps），
+    // 这样烟花主循环和星空层始终跑在同一档位；PerfGovernor 不存在时才退回默认 60fps
+    let activeFrameInterval = 1000 / 60;
+    function getTargetFrameInterval() {
+        var perf = window.NewYearPerf;
+        if (perf && typeof perf.getTargetFps === 'function') {
+            return 1000 / perf.getTargetFps();
+        }
+        return 1000 / 60;
+    }
 
     /* 星星层整体显隐：长按月亮 5 秒切换。含普通星星、游走星、星座、星宿、流星与飘雪，隐藏后只留纯净夜空 */
     const STARS_FADE_MS = 700;
@@ -110,7 +120,7 @@
     let lineCycleStart = null;
 
     /* 轻量自适应降载：持续低帧率时自动减少细碎光效，保证游走和流星顺滑 */
-    let averageFrameMs = FRAME_INTERVAL;
+    let averageFrameMs = 1000 / 60;
     let slowFrameCount = 0;
     let lowFxMode = false;
 
@@ -934,12 +944,17 @@
                 ctx.font = '400 ' + fontSize.toFixed(1) + 'px "NewYearKai", "KaiTi", "STKaiti", serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'top';
-                ctx.shadowColor = 'rgba(126, 166, 255, ' + (0.55 * labelVis).toFixed(3) + ')';
-                ctx.shadowBlur = 8 * labelVis;
+                // 手机 / 微信端不加文字阴影：部分 X5 / iOS WebView 的 shadowBlur 极慢且不稳定
+                if (!IS_LITE_DEVICE) {
+                    ctx.shadowColor = 'rgba(126, 166, 255, ' + (0.55 * labelVis).toFixed(3) + ')';
+                    ctx.shadowBlur = 8 * labelVis;
+                }
                 ctx.fillStyle = 'rgba(226, 238, 255, ' + clamp(labelVis * (0.82 + flow * 0.1), 0, 1).toFixed(3) + ')';
                 ctx.fillText(labelText, c.x + c.width * 0.5, c.y + c.height + clamp(c.size * 0.075, 14, 20) + hl * 2);
-                ctx.shadowBlur = 0;
-                ctx.shadowColor = 'transparent';
+                if (!IS_LITE_DEVICE) {
+                    ctx.shadowBlur = 0;
+                    ctx.shadowColor = 'transparent';
+                }
             }
         }
 
@@ -1506,11 +1521,22 @@
     /* --------------------------------------------------------
        四、画布尺寸同步与动画循环
        -------------------------------------------------------- */
+    // 档位切换（60↔30）时同步刷新本层节流间隔，并重置慢帧计数，避免切换瞬间误判成“卡顿”
+    function syncFrameInterval() {
+        const next = getTargetFrameInterval();
+        if (next !== activeFrameInterval) {
+            activeFrameInterval = next;
+            averageFrameMs = next;
+            slowFrameCount = 0;
+        }
+        return activeFrameInterval;
+    }
+
     function updatePerformanceMode(dt) {
         averageFrameMs += (dt - averageFrameMs) * 0.05;
-        // 阈值跟随目标帧间隔：60fps 设备约 22ms，30fps 设备约 45ms
-        const slowThreshold = FRAME_INTERVAL * 1.35;
-        const goodThreshold = FRAME_INTERVAL * 1.12;
+        // 阈值跟随当前目标帧间隔：60fps 档约 22ms，30fps 档约 45ms
+        const slowThreshold = activeFrameInterval * 1.35;
+        const goodThreshold = activeFrameInterval * 1.12;
         if (averageFrameMs > slowThreshold) { slowFrameCount++; }
         else { slowFrameCount = Math.max(0, slowFrameCount - 2); }
 
@@ -1606,11 +1632,12 @@
             lastSizeCheck = now;
             if (!syncCanvasSize()) { lastTime = now; return; }
         }
-        // 手机 / 微信：星空层约 30fps 绘制，把更多 GPU 与主线程留给烟花和音乐
-        if (lastRenderAt && now - lastRenderAt < FRAME_INTERVAL - 2) { return; }
+        // 跟随自适应帧率档位：好设备 60fps，弱设备 30fps（与烟花主循环同一档位）
+        const frameInterval = syncFrameInterval();
+        if (lastRenderAt && now - lastRenderAt < frameInterval - 2) { return; }
 
         let dt = now - lastTime;
-        if (!lastTime || dt <= 0) { dt = FRAME_INTERVAL; }
+        if (!lastTime || dt <= 0) { dt = frameInterval; }
         // 低帧率设备上也尽量保持真实移动速度；同时避免切回页面时产生巨大跳变
         dt = Math.min(dt, 96);
         lastTime = now;

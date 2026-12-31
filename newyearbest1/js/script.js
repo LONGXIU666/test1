@@ -22,7 +22,11 @@ let simSpeed = 1;
 
 // ================= 性能优化配置 =================
 const LAUNCH_COOLDOWN = 150;      // 两次点击发射的冷却时间（毫秒）
-const MAX_PARTICLES = IS_LITE_DEVICE ? 5000 : 8000;  // 屏幕上允许的最大粒子总数（超过则暂停响应发射）
+const MAX_PARTICLES = IS_LITE_DEVICE ? 5000 : 8000;  // 屏幕上的总粒子上限（超过则暂停响应发射）
+// 独立的硬上限：此前只在下一次点击时检查总数，粒子在空中继续炸出的火花不受限制，
+// 实测高频点击时火花峰值可达 1 万以上（星星 1400 + 火花 1.1 万）。现在在 add() 入口直接熔断：
+const MAX_STARS = IS_LITE_DEVICE ? 2500 : 4500;      // 星星粒子上限
+const MAX_SPARKS = IS_LITE_DEVICE ? 2200 : 4000;     // 火花粒子上限（微信/手机再降一档）
 // ================================================
 
 function getDefaultScaleFactor() {
@@ -390,12 +394,7 @@ function getRandomShellSize() {
 
 // 获取当前屏幕上的总粒子数（用于性能熔断）
 function getCurrentParticleCount() {
-    let count = 0;
-    COLOR_CODES_W_INVIS.forEach(color => {
-        count += Star.active[color].length;
-        count += Spark.active[color].length;
-    });
-    return count;
+    return Star.total + Spark.total;
 }
 
 function launchShellFromConfig(event) {
@@ -667,9 +666,14 @@ function update(frameTime, lag) {
                 }
                 if (star.sparkFreq) {
                     star.sparkTimer -= timeStep;
-                    while (star.sparkTimer < 0) {
-                        star.sparkTimer += star.sparkFreq * 0.75 + star.sparkFreq * burnRateInverse * 4;
-                        Spark.add(star.x, star.y, star.sparkColor, Math.random() * PI_2, Math.random() * star.sparkSpeed * burnRate, star.sparkLife * 0.8 + Math.random() * star.sparkLifeVariation * star.sparkLife);
+                    if (Spark.total >= MAX_SPARKS) {
+                        star.sparkTimer = 0;   // 达到火花上限时不再补发，避免解除限制瞬间爆发
+                    } else {
+                        while (star.sparkTimer < 0) {
+                            star.sparkTimer += star.sparkFreq * 0.75 + star.sparkFreq * burnRateInverse * 4;
+                            Spark.add(star.x, star.y, star.sparkColor, Math.random() * PI_2, Math.random() * star.sparkSpeed * burnRate, star.sparkLife * 0.8 + Math.random() * star.sparkLifeVariation * star.sparkLife);
+                            if (Spark.total >= MAX_SPARKS) { star.sparkTimer = 0; break; }
+                        }
                     }
                 }
                 if (star.life < star.transitionTime) {
@@ -1018,10 +1022,12 @@ function createParticleCollection() {
 }
 
 const Star = {
-    drawWidth: 3, airDrag: 0.98, airDragHeavy: 0.992,
-    active: createParticleCollection(), _pool: [],
+    drawWidth: 3, airDrag: 0.98, airDragHeavy: 0.992, total: 0,
+    active: createParticleCollection(), _pool: [], _rejected: {},
     _new() { return {}; },
     add(x, y, color, angle, speed, life, speedOffX, speedOffY) {
+        // 星星数量硬上限：超出时返回一个不参与更新的占位对象，吸收调用方设置的字段
+        if (this.total >= MAX_STARS) { return this._rejected; }
         const instance = this._pool.pop() || this._new();
         instance.visible = true; instance.heavy = false;
         instance.x = x; instance.y = y;
@@ -1036,6 +1042,7 @@ const Star = {
         instance.sparkTimer = 0; instance.sparkColor = color;
         instance.sparkLife = 750; instance.sparkLifeVariation = 0.25;
         instance.strobe = false;
+        this.total++;
         this.active[color].push(instance);
         return instance;
     },
@@ -1043,15 +1050,18 @@ const Star = {
         instance.onDeath && instance.onDeath(instance);
         instance.onDeath = null; instance.secondColor = null;
         instance.transitionTime = 0; instance.colorChanged = false;
+        this.total = Math.max(0, this.total - 1);
         this._pool.push(instance);
     }
 };
 
 const Spark = {
-    drawWidth: 0, airDrag: 0.9,
-    active: createParticleCollection(), _pool: [],
+    drawWidth: 0, airDrag: 0.9, total: 0,
+    active: createParticleCollection(), _pool: [], _rejected: {},
     _new() { return {}; },
     add(x, y, color, angle, speed, life) {
+        // 火花数量硬上限：到顶后不再新增，等旧火花消亡后再恢复
+        if (this.total >= MAX_SPARKS) { return this._rejected; }
         const instance = this._pool.pop() || this._new();
         instance.x = x; instance.y = y;
         instance.prevX = x; instance.prevY = y;
@@ -1059,10 +1069,14 @@ const Spark = {
         instance.speedX = Math.sin(angle) * speed;
         instance.speedY = Math.cos(angle) * speed;
         instance.life = life;
+        this.total++;
         this.active[color].push(instance);
         return instance;
     },
-    returnInstance(instance) { this._pool.push(instance); }
+    returnInstance(instance) {
+        this.total = Math.max(0, this.total - 1);
+        this._pool.push(instance);
+    }
 };
 
 // ==========================================
@@ -1191,6 +1205,13 @@ const soundManager = {
     _playBuffer(buffer, volume, rate) {
         const ctx = this._ctx;
         try {
+            const active = this._active;
+            // 限制同时存在的音源节点数量：极端情况下旧节点没来得及回收时，主动停掉最早的
+            while (active.length >= 24) {
+                const oldest = active.shift();
+                try { oldest.stop(0); } catch (e) {}
+                try { oldest.disconnect(); } catch (e) {}
+            }
             const src = ctx.createBufferSource();
             src.buffer = buffer;
             src.playbackRate.value = rate;
@@ -1198,14 +1219,21 @@ const soundManager = {
             gain.gain.value = volume;
             src.connect(gain);
             gain.connect(this._master);
-            const active = this._active;
-            active.push(src);
-            src.onended = function () {
+            let cleaned = false;
+            function cleanup() {
+                if (cleaned) { return; }
+                cleaned = true;
                 const index = active.indexOf(src);
                 if (index >= 0) { active.splice(index, 1); }
+                try { src.disconnect(); } catch (e) {}
                 try { gain.disconnect(); } catch (e) {}
-            };
+            }
+            active.push(src);
+            src.onended = cleanup;
             src.start(0);
+            // 部分微信内核 onended 不稳定：按音频时长再兜底回收一次，避免节点长期挂着
+            const ms = Math.max(200, (buffer.duration || 1) / Math.max(0.5, rate) * 1000 + 600);
+            setTimeout(cleanup, ms);
         } catch (e) { /* 忽略个别内核的播放异常 */ }
     },
 
@@ -1247,6 +1275,15 @@ const soundManager = {
                 try { item.audio.pause(); } catch (e) {}
             });
         });
+    },
+
+    // 页面切到后台 / 微信被切走时调用：停掉所有音效并挂起 AudioContext，
+    // 避免系统回收后台音频线程或 WebView 时把微信一起带崩
+    suspend() {
+        this.pauseAll();
+        if (this._ctx && this._ctx.state === 'running') {
+            try { this._ctx.suspend(); } catch (e) {}
+        }
     },
 
     resumeAll() {

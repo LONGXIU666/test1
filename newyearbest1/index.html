@@ -405,9 +405,16 @@
         if (/MicroMessenger/i.test(navigator.userAgent)) {
             document.addEventListener('WeixinJSBridgeReady', playBGM, false);
         }
-        // 切回前台时若音乐被系统暂停，自动续播
+        // 切到后台 / 微信被切走：暂停背景音乐与音效，避免后台继续播放 / 渲染导致微信闪退
+        // 切回前台：若用户已经点过“开启”，自动恢复音乐和音效
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden && bgmStarted && bgm.paused) { playBGM(); }
+            if (document.hidden) {
+                if (!bgm.paused) { try { bgm.pause(); } catch (e) {} }
+                try { soundManager.suspend(); } catch (e) {}
+                return;
+            }
+            if (bgmStarted && bgm.paused) { playBGM(); }
+            try { soundManager.resumeAll(); } catch (e) {}
         });
         // 网络波动导致加载失败时自动重试
         bgm.addEventListener('error', function () {

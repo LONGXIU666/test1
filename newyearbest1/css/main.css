@@ -44,7 +44,9 @@ body {
         radial-gradient(ellipse at 50% 88%, rgba(26, 50, 86, 0.26) 0%, rgba(9, 22, 46, 0.1) 46%, rgba(0, 0, 0, 0) 74%),
         linear-gradient(180deg, rgba(4, 10, 28, 0.24) 0%, rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, 0.26) 100%);
 }
-.canvas-container canvas { position: absolute; mix-blend-mode: lighten; transform: translateZ(0); }
+/* 去掉 mix-blend-mode 与 translateZ(0)：三张全屏画布各自强制成 GPU 合成层并做混合，
+   在部分安卓微信（X5）与 iOS WebView 上显存占用高、容易触发渲染进程被回收；普通叠加视觉差异很小 */
+.canvas-container canvas { position: absolute; }
 /* 层级：烟花拖尾(0) → 星空与雪花(1) → 主火花(2) */
 #trails-canvas { z-index: 0; }
 #sky-canvas {

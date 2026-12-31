@@ -27,6 +27,12 @@ const MAX_PARTICLES = IS_LITE_DEVICE ? 5000 : 8000;  // 屏幕上的总粒子上
 // 实测高频点击时火花峰值可达 1 万以上（星星 1400 + 火花 1.1 万）。现在在 add() 入口直接熔断：
 const MAX_STARS = IS_LITE_DEVICE ? 2500 : 4500;      // 星星粒子上限
 const MAX_SPARKS = IS_LITE_DEVICE ? 2200 : 4000;     // 火花粒子上限（微信/手机再降一档）
+// 调速热区（原版是屏幕最底部 44px 通栏，手机上正好压在系统手势区上：
+// 底部上滑 = 返回桌面、左右边缘内滑 = 返回上一页，一拖就触发“微信闪退”的假象。
+// 触屏设备把热区整体上移、左右内缩，避开系统手势区域；桌面端保持原样。）
+const SPEED_ZONE_HEIGHT = 44;
+const SPEED_SIDE_GUARD = IS_LITE_DEVICE ? 36 : 0;     // 左右各留 36px，避开边缘返回手势
+const SPEED_BOTTOM_GUARD = IS_LITE_DEVICE ? 52 : 0;   // 底部留 52px，避开 Home 指示条 / 上滑手势区
 // ================================================
 
 function getDefaultScaleFactor() {
@@ -611,10 +617,22 @@ window.addEventListener('resize', function () {
 
 let currentFrame = 0, speedBarOpacity = 0, autoLaunchTime = 0;
 
+// 调速热区的实际范围（canvas CSS 像素坐标系）
+function getSpeedZone() {
+    const w = mainStage.width, h = mainStage.height;
+    const left = Math.min(SPEED_SIDE_GUARD, Math.max(0, w / 3));
+    const right = Math.max(left + 1, w - left);
+    const bottom = Math.max(SPEED_ZONE_HEIGHT, h - SPEED_BOTTOM_GUARD);
+    return { left: left, right: right, top: bottom - SPEED_ZONE_HEIGHT, bottom: bottom };
+}
+function inSpeedZone(event) {
+    const z = getSpeedZone();
+    return event.x >= z.left && event.x <= z.right && event.y >= z.top && event.y <= z.bottom;
+}
 function updateSpeedFromEvent(event) {
-    if (isUpdatingSpeed || event.y >= mainStage.height - 44) {
-        const edge = 16;
-        const newSpeed = (event.x - edge) / (mainStage.width - edge * 2);
+    if (isUpdatingSpeed || inSpeedZone(event)) {
+        const z = getSpeedZone();
+        const newSpeed = (event.x - z.left) / (z.right - z.left);
         simSpeed = Math.min(Math.max(newSpeed, 0), 1);
         speedBarOpacity = 1;
         return true;
@@ -754,9 +772,14 @@ function render(speed) {
     });
     if (speedBarOpacity) {
         const speedBarHeight = 6;
+        const zone = getSpeedZone();
+        const barWidth = zone.right - zone.left;
         mainCtx.globalAlpha = speedBarOpacity;
+        // 半透明底轨 + 蓝色进度，明确显示可拖动的安全区域（手机上不再贴屏幕最底边）
+        mainCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        mainCtx.fillRect(zone.left, zone.bottom - speedBarHeight, barWidth, speedBarHeight);
         mainCtx.fillStyle = COLOR.Blue;
-        mainCtx.fillRect(0, height - speedBarHeight, width * simSpeed, speedBarHeight);
+        mainCtx.fillRect(zone.left, zone.bottom - speedBarHeight, barWidth * simSpeed, speedBarHeight);
         mainCtx.globalAlpha = 1;
     }
     trailsCtx.setTransform(1, 0, 0, 1, 0, 0);

@@ -46,9 +46,14 @@
             position: fixed;
             bottom: 0px;
             z-index: 100;          /* 层级较高，在文字层之上、进入按钮之下 */
+            pointer-events: none;  /* 纯装饰：不拦截触摸（交由画布 touch-action:none 处理），也避免微信长按弹出“保存图片” */
         }
         .city img {
             width: 100%;           /* 图片宽度自适应 */
+            display: block;
+            pointer-events: none;
+            -webkit-touch-callout: none;
+            -webkit-user-drag: none;
         }
 
         /* ========== 右上角月亮（长按 5 秒：隐藏 / 显现全部星星） ==========
@@ -379,7 +384,7 @@
     <script src="js/fscreen.js"></script>           <!-- 全屏控制库 -->
     <script src="js/stage.js?v=20261231"></script>  <!-- 舞台/场景库（?v= 用于避开微信旧脚本缓存） -->
     <script src="js/MyMath.js"></script>            <!-- 数学工具 -->
-    <script src="js/script.js"></script>            <!-- 烟花主逻辑 -->
+    <script src="js/script.js?v=20261231b"></script> <!-- 烟花主逻辑（?v= 用于避开微信旧脚本缓存） -->
     <script src="js/sky-patterns.js"></script>      <!-- 真实星表生成的星座与二十八宿精确图形 -->
     <script src="js/sky.js"></script>               <!-- 星空呼吸闪烁与飘雪背景（提供 NewYearSky 显隐接口） -->
 

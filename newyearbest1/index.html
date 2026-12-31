@@ -46,7 +46,7 @@
             position: fixed;
             bottom: 0px;
             z-index: 100;          /* 层级较高，在文字层之上、进入按钮之下 */
-            pointer-events: none;  /* 纯装饰：不拦截触摸（交由画布 touch-action:none 处理），也避免微信长按弹出“保存图片” */
+            pointer-events: none;  /* 纯装饰，不拦截触摸：手指按在房屋上时事件落到画布，拖动调速不会触发长按保存图片 */
         }
         .city img {
             width: 100%;           /* 图片宽度自适应 */
@@ -54,6 +54,23 @@
             pointer-events: none;
             -webkit-touch-callout: none;
             -webkit-user-drag: none;
+        }
+
+        /* 底部蓝色速度条：用独立 DOM 层画在城市剪影之上（city 的 z-index 是 100，会挡住画布底部） */
+        #speed-bar {
+            position: fixed;
+            left: 0;
+            bottom: 0;
+            width: 100%;
+            height: 6px;
+            background-color: #1e7fff;
+            transform-origin: 0 50%;
+            transform: scaleX(1);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            z-index: 102;
+            will-change: opacity, transform;
         }
 
         /* ========== 右上角月亮（长按 5 秒：隐藏 / 显现全部星星） ==========
@@ -260,6 +277,8 @@
 
     <!-- ========== 底部城市剪影 ========== -->
     <div class="city"><img src="./img/city.png" alt="城市剪影" /></div>
+    <!-- 底部蓝色速度条：盖在城市剪影之上，拖动调速时显示 -->
+    <div id="speed-bar" aria-hidden="true"></div>
 
     <!-- ========== 主体容器 ========== -->
     <div class="container">
@@ -291,7 +310,7 @@
                         <br>五愿在新的一年里平安! 健康! 快乐! 幸福!🌈
                         <br>
                         <br>隐藏彩蛋:点击屏幕任意地方即可放烟花
-						<br>点击屏幕下方房屋区域可以快慢调速
+						<br>按住房屋区域左右拖动可以快慢调速
                         <br>长按右上角月亮5秒,可隐藏/显现满天繁星
                         <br>温馨提示：三十秒后自动隐藏文字						
 						<br>
@@ -384,7 +403,7 @@
     <script src="js/fscreen.js"></script>           <!-- 全屏控制库 -->
     <script src="js/stage.js?v=20261231"></script>  <!-- 舞台/场景库（?v= 用于避开微信旧脚本缓存） -->
     <script src="js/MyMath.js"></script>            <!-- 数学工具 -->
-    <script src="js/script.js?v=20261231b"></script> <!-- 烟花主逻辑（?v= 用于避开微信旧脚本缓存） -->
+    <script src="js/script.js?v=20261231d"></script> <!-- 烟花主逻辑（?v= 用于避开微信旧脚本缓存） -->
     <script src="js/sky-patterns.js"></script>      <!-- 真实星表生成的星座与二十八宿精确图形 -->
     <script src="js/sky.js"></script>               <!-- 星空呼吸闪烁与飘雪背景（提供 NewYearSky 显隐接口） -->
 

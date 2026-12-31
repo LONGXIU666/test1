@@ -27,12 +27,6 @@ const MAX_PARTICLES = IS_LITE_DEVICE ? 5000 : 8000;  // 屏幕上的总粒子上
 // 实测高频点击时火花峰值可达 1 万以上（星星 1400 + 火花 1.1 万）。现在在 add() 入口直接熔断：
 const MAX_STARS = IS_LITE_DEVICE ? 2500 : 4500;      // 星星粒子上限
 const MAX_SPARKS = IS_LITE_DEVICE ? 2200 : 4000;     // 火花粒子上限（微信/手机再降一档）
-// 调速热区（原版是屏幕最底部 44px 通栏，手机上正好压在系统手势区上：
-// 底部上滑 = 返回桌面、左右边缘内滑 = 返回上一页，一拖就触发“微信闪退”的假象。
-// 触屏设备把热区整体上移、左右内缩，避开系统手势区域；桌面端保持原样。）
-const SPEED_ZONE_HEIGHT = 44;
-const SPEED_SIDE_GUARD = IS_LITE_DEVICE ? 36 : 0;     // 左右各留 36px，避开边缘返回手势
-const SPEED_BOTTOM_GUARD = IS_LITE_DEVICE ? 52 : 0;   // 底部留 52px，避开 Home 指示条 / 上滑手势区
 // ================================================
 
 function getDefaultScaleFactor() {
@@ -616,25 +610,69 @@ window.addEventListener('resize', function () {
 });
 
 let currentFrame = 0, speedBarOpacity = 0, autoLaunchTime = 0;
+const speedBarEl = document.getElementById('speed-bar');
+let lastSpeedBarStyle = '';
 
-// 调速热区的实际范围（canvas CSS 像素坐标系）
+// 调速热区（canvas CSS 像素坐标）：
+//   · 手机 / 微信：房屋剪影的上半部分，左右各留 SPEED_SIDE_GUARD 的边距避开系统返回手势；
+//                  高度不足时向上借天空补足触控高度
+//   · 电脑端：整座房屋（上下部分都可以）且占满全宽，方便鼠标拖动
+// 蓝色速度条固定在屏幕最底部，由独立 DOM 层绘制（#speed-bar）：
+// 原来画在主画布上，会被 z-index 100 的城市剪影（底部完全不透明）挡住，所以电脑端看不见。
+const SPEED_ZONE_MIN_HEIGHT = 36;   // 手机上房屋较矮时保证的最小触控高度（不足部分向上借天空，不向下扩）
+const SPEED_FALLBACK_HEIGHT = 44;  // 取不到城市剪影时的回退高度
+const SPEED_SIDE_GUARD = 28;       // 手机左右各留 28px，避开屏幕边缘返回手势
 function getSpeedZone() {
     const w = mainStage.width, h = mainStage.height;
-    const left = Math.min(SPEED_SIDE_GUARD, Math.max(0, w / 3));
-    const right = Math.max(left + 1, w - left);
-    const bottom = Math.max(SPEED_ZONE_HEIGHT, h - SPEED_BOTTOM_GUARD);
-    return { left: left, right: right, top: bottom - SPEED_ZONE_HEIGHT, bottom: bottom };
+    const side = IS_LITE_DEVICE ? Math.min(SPEED_SIDE_GUARD, Math.max(0, w * 0.12)) : 0;
+    const left = side, right = Math.max(left + 1, w - side);
+    let top = -1, bottom = -1;
+    const cityEl = document.querySelector('.city');
+    if (cityEl && cityEl.getBoundingClientRect && mainStage.canvas) {
+        const cityRect = cityEl.getBoundingClientRect();
+        const canvasRect = mainStage.canvas.getBoundingClientRect();
+        if (cityRect.height > 0 && canvasRect.height > 0) {
+            const lineY = cityRect.top - canvasRect.top;   // 天际线：房屋上沿
+            const cityH = cityRect.height;
+            top = lineY;                                   // 从房屋上沿开始
+            const houseRatio = IS_LITE_DEVICE ? 0.5 : 1;   // 手机取上半部分，电脑取整座房屋
+            bottom = lineY + cityH * houseRatio;
+            if (IS_LITE_DEVICE && bottom - top < SPEED_ZONE_MIN_HEIGHT) {
+                top = Math.max(0, bottom - SPEED_ZONE_MIN_HEIGHT);
+            }
+        }
+    }
+    if (top < 0 || bottom <= top) {
+        // 回退：找不到城市剪影时，仍取底部上方一条横带
+        bottom = Math.max(0, h - 44);
+        top = Math.max(0, bottom - SPEED_FALLBACK_HEIGHT);
+    }
+    top = Math.max(0, Math.min(top, h - 1));
+    bottom = Math.min(bottom, h);
+    return { left: left, right: right, top: top, bottom: bottom };
 }
-function inSpeedZone(event) {
-    const z = getSpeedZone();
-    return event.x >= z.left && event.x <= z.right && event.y >= z.top && event.y <= z.bottom;
+
+// 把速度条状态同步到 DOM：固定屏幕最底部，宽度按当前速度缩放
+function syncSpeedBar() {
+    if (!speedBarEl) { return; }
+    const alpha = Math.max(0, Math.min(1, speedBarOpacity));
+    const key = alpha.toFixed(3) + '|' + simSpeed.toFixed(4);
+    if (key === lastSpeedBarStyle) { return; }
+    lastSpeedBarStyle = key;
+    speedBarEl.style.opacity = alpha.toFixed(3);
+    speedBarEl.style.visibility = alpha > 0 ? 'visible' : 'hidden';
+    speedBarEl.style.transform = 'scaleX(' + simSpeed.toFixed(4) + ')';
 }
+
 function updateSpeedFromEvent(event) {
-    if (isUpdatingSpeed || inSpeedZone(event)) {
-        const z = getSpeedZone();
+    const z = getSpeedZone();
+    const inZone = event.x >= z.left && event.x <= z.right && event.y >= z.top && event.y <= z.bottom;
+    if (isUpdatingSpeed || inZone) {
+        // 速度映射与热区左右边界一致：热区最左 = 0（最慢），最右 = 1（最快）
         const newSpeed = (event.x - z.left) / (z.right - z.left);
         simSpeed = Math.min(Math.max(newSpeed, 0), 1);
         speedBarOpacity = 1;
+        syncSpeedBar();
         return true;
     }
     return false;
@@ -646,6 +684,7 @@ function updateGlobals(timeStep, lag) {
         speedBarOpacity -= lag / 30;
         if (speedBarOpacity < 0) { speedBarOpacity = 0; }
     }
+    syncSpeedBar();
     if (store.state.config.autoLaunch) {
         autoLaunchTime -= timeStep;
         if (autoLaunchTime <= 0) { autoLaunchTime = startSequence() * 1.25; }
@@ -770,18 +809,6 @@ function render(speed) {
         sparks.forEach(spark => { trailsCtx.moveTo(spark.x, spark.y); trailsCtx.lineTo(spark.prevX, spark.prevY); });
         trailsCtx.stroke();
     });
-    if (speedBarOpacity) {
-        const speedBarHeight = 6;
-        const zone = getSpeedZone();
-        const barWidth = zone.right - zone.left;
-        mainCtx.globalAlpha = speedBarOpacity;
-        // 半透明底轨 + 蓝色进度，明确显示可拖动的安全区域（手机上不再贴屏幕最底边）
-        mainCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-        mainCtx.fillRect(zone.left, zone.bottom - speedBarHeight, barWidth, speedBarHeight);
-        mainCtx.fillStyle = COLOR.Blue;
-        mainCtx.fillRect(zone.left, zone.bottom - speedBarHeight, barWidth * simSpeed, speedBarHeight);
-        mainCtx.globalAlpha = 1;
-    }
     trailsCtx.setTransform(1, 0, 0, 1, 0, 0);
     mainCtx.setTransform(1, 0, 0, 1, 0, 0);
 }

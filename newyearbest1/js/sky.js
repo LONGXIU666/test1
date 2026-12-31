@@ -4,10 +4,11 @@
    - 星星：上半天空更密、大小错落、柔和多色、呼吸闪烁、明暗流动；
           一部分星星会在各自附近小范围游走并忽明忽暗，一部分星星会周期性地淡出消失、再淡入出现
    - 星座：完整十二星座 + 原有经典星座；每次显示 5 个（4 个十二星座 + 1 个经典星座），
-          每分钟整批切换，三分钟覆盖全部十二星座；虚线每 7 秒一个循环（显示约 4 秒、隐藏约 3 秒）
+          每 40 秒整批切换（新旧两批交叉淡化，错峰隐显），两分钟覆盖全部十二星座；
+          虚线每 7 秒一个循环（显示约 4 秒、隐藏约 3 秒）
    - 交互：鼠标碰到或手指触摸时，该星座连线由虚线收拢为实线并高亮，名称淡入显示
-   - 星宿：完整二十八宿，按四象分组，每分钟轮换展示一宿；名称默认隐藏，
-          悬停/触摸时突出并显示，并参与每分钟一次的随机强调切换
+   - 星宿：完整二十八宿，按四象分组，每 40 秒轮换展示一宿；名称默认隐藏，
+          悬停/触摸时突出并显示，并参与每 40 秒一次的随机强调切换
    - 雪花：由小变大，远慢近快，带自然风摆与景深；每飘雪 1 分钟、停 2 分钟
    - 流星：从屏幕一侧飞入、横贯整屏并从另一侧完整离开，带更长的渐隐彩色尾迹
           和星屑
@@ -70,8 +71,8 @@
 
     let nextMeteorAt = null;
 
-    /* 星座 / 星宿交互：默认不显示名称；悬停/触摸时高亮；每分钟随机切换强调对象 */
-    const SHOWCASE_INTERVAL = 60 * 1000;
+    /* 星座 / 星宿交互：默认不显示名称；悬停/触摸时高亮；每 40 秒轮换一批星座 */
+    const SHOWCASE_INTERVAL = 40 * 1000;
     const SHOWCASE_DURATION = 8 * 1000;
     const SHOWCASE_FIRST_DELAY = 4 * 1000;
     const TOUCH_LINGER = 1600;
@@ -79,18 +80,23 @@
     const LINE_VISIBLE_MS = 4000;
     const LINE_HIDDEN_MS = 3000;
     const LINE_FADE_MS = 600;
-    // 星座换批过渡：先淡出旧的一批，再淡入新的一批
-    const BATCH_FADE_OUT = 1100;
-    const BATCH_FADE_IN = 1400;
+    // 星座换批过渡：新旧两批交叉淡化——旧批次淡出的同时新批次淡入，
+    // 两者在相同位置交叠，中间没有任何“空屏”瞬间；相邻星座再错开一点时间，
+    // 形成“有的先显出来、有的还在隐去”的自然层次
+    const BATCH_FADE_IN = 2600;       // 新批次每个星座的淡入时长
+    const BATCH_FADE_OUT = 2800;      // 旧批次每个星座的淡出时长
+    const BATCH_STAGGER = 150;        // 相邻星座的错峰延迟
+    const BATCH_OUT_LEAD = 120;       // 旧批次比新批次稍晚一点开始退场
     let showcaseClockStart = null;
     let nextShowcaseAt = 0;
     let showcaseId = null;
     let lastShowcaseId = null;
     let showcaseUntil = 0;
     let showcaseEvents = 0;
-    let batchAlpha = 1;
-    let batchTransitionPhase = null;   // null | 'out' | 'in'
-    let batchTransitionStart = 0;
+    let batchAlpha = 1;               // 当前批次整体可见度（命中检测用，避免点到半透明的星座）
+    let incomingStart = -1;           // 当前批次开始淡入的时刻；-1 表示已完全显示
+    let outgoing = [];                // 上一批（正在淡出）的星座与星宿
+    let outgoingStart = -1;
     let mansionPatternIndex = -1;
     let mansionSlot = null;
     let zodiacDeck = [];
@@ -111,21 +117,25 @@
     /* --------------------------------------------------------
        一、星星
        -------------------------------------------------------- */
+    // 星空调色板：银白 / 冷蓝只是其中一部分，更多星星带明显色相（蓝、青、绿、黄、橙、红、粉、紫），
+    // 让夜空呈现五颜六色的宝石感
     const STAR_COLORS = [
-        { r: 255, g: 255, b: 255, weight: 16 },  // 银白
-        { r: 218, g: 233, b: 255, weight: 11 },  // 冰蓝白
-        { r: 165, g: 205, b: 255, weight: 6 },   // 天蓝
-        { r: 156, g: 228, b: 248, weight: 3 },   // 淡青
-        { r: 174, g: 242, b: 220, weight: 2 },   // 薄荷青
-        { r: 214, g: 244, b: 194, weight: 1 },   // 浅黄绿
-        { r: 255, g: 244, b: 192, weight: 4 },   // 柠檬黄
-        { r: 255, g: 220, b: 148, weight: 4 },   // 暖金
-        { r: 255, g: 188, b: 126, weight: 2 },   // 琥珀橙
-        { r: 255, g: 168, b: 148, weight: 2 },   // 珊瑚红
-        { r: 255, g: 174, b: 198, weight: 2 },   // 玫瑰粉
-        { r: 255, g: 186, b: 224, weight: 1 },   // 桃粉
-        { r: 220, g: 190, b: 255, weight: 3 },   // 淡紫
-        { r: 176, g: 190, b: 255, weight: 2 }    // 蓝紫
+        { r: 255, g: 255, b: 255, weight: 9 },   // 银白
+        { r: 214, g: 230, b: 255, weight: 6 },   // 冰蓝白
+        { r: 130, g: 195, b: 255, weight: 4 },   // 天蓝
+        { r: 110, g: 232, b: 255, weight: 3 },   // 青蓝
+        { r: 120, g: 248, b: 220, weight: 2 },   // 青绿
+        { r: 168, g: 248, b: 148, weight: 3 },   // 嫩绿
+        { r: 236, g: 248, b: 126, weight: 3 },   // 柠檬黄
+        { r: 255, g: 224, b: 112, weight: 5 },   // 金黄
+        { r: 255, g: 176, b: 92,  weight: 5 },   // 琥珀橙
+        { r: 255, g: 132, b: 92,  weight: 3 },   // 橙红
+        { r: 255, g: 120, b: 146, weight: 4 },   // 珊瑚红
+        { r: 255, g: 128, b: 204, weight: 5 },   // 玫红
+        { r: 246, g: 146, b: 255, weight: 5 },   // 紫罗兰
+        { r: 184, g: 156, b: 255, weight: 5 },   // 蓝紫
+        { r: 255, g: 178, b: 234, weight: 4 },   // 樱花粉
+        { r: 148, g: 255, b: 188, weight: 2 }    // 薄荷绿
     ];
     const starColorWeight = STAR_COLORS.reduce((sum, color) => sum + color.weight, 0);
 
@@ -614,7 +624,7 @@
         }
     }
 
-    // 三组十二星座轮换：每组 4 个，每三分钟必定全部出现一次，组内顺序随机
+    // 三组十二星座轮换：每组 4 个，每两分钟（3 组 × 40 秒）必定全部出现一次，组内顺序随机
     function prepareNextZodiacGroup() {
         if (!zodiacDeck.length) {
             zodiacDeck = [0, 1, 2];
@@ -680,7 +690,7 @@
             item.id = 'z' + patternIndex;
             built.push(item);
         }
-        // 第 5 个位置保留给一个原有经典星座，每分钟随机换一个
+        // 第 5 个位置保留给一个原有经典星座，每 40 秒随机换一个
         const classicSlot = slots[4];
         const classic = addConstellation(CONSTELLATION_PATTERNS[classicPatternIndex], classicSlot.cx, classicSlot.top, classicSlot.max);
         classic.id = 'k' + classicPatternIndex;
@@ -691,7 +701,7 @@
         createMansionSlot();
     }
 
-    // 每分钟切换：换到下一组十二星座 + 换一个经典星座 + 换一宿
+    // 每 40 秒切换：换到下一组十二星座 + 换一个经典星座 + 换一宿
     function switchConstellationBatch() {
         prepareNextZodiacGroup();
         classicPatternIndex = pickDifferentFromPool(CLASSIC_POOL, classicPatternIndex);
@@ -742,27 +752,61 @@
         showcaseUntil = time + SHOWCASE_DURATION;
     }
 
-    function updateBatchTransition(time) {
-        if (batchTransitionPhase === 'out') {
-            const progress = clamp((time - batchTransitionStart) / BATCH_FADE_OUT, 0, 1);
-            batchAlpha = 1 - smoothStep(progress);
-            if (progress >= 1) {
-                switchConstellationBatch();
-                batchTransitionPhase = 'in';
-                batchTransitionStart = time;
-                batchAlpha = 0;
-                chooseShowcase(time);
-            }
-        } else if (batchTransitionPhase === 'in') {
-            const progress = clamp((time - batchTransitionStart) / BATCH_FADE_IN, 0, 1);
-            batchAlpha = smoothStep(progress);
-            if (progress >= 1) {
-                batchTransitionPhase = null;
+    /* 星座换批：把“旧的淡出 → 空档 → 新的淡入”改成“新旧交叉淡化”
+       - 旧批次整组保留在 outgoing 里继续参与绘制，按顺序错开慢慢淡出
+       - 新批次同一时刻就生成并开始淡入，与旧批次在同一位置交叠
+       - 因此画面中始终有星座可见：有的已显出大半，有的还没完全隐去，切换无痕迹 */
+    function resetBatchTransition() {
+        incomingStart = -1;
+        outgoing = [];
+        outgoingStart = -1;
+        batchAlpha = 1;
+    }
+
+    function beginBatchCrossfade(time) {
+        outgoing = allSkyPatterns();   // 留存旧批次的引用（位置、星点、连线都不变）
+        outgoingStart = time;
+        incomingStart = time;
+        batchAlpha = 0;
+
+        mouseHoverId = null;
+        touchHoverId = null;
+        switchConstellationBatch();    // 立即生成新一批：下一组十二星座 + 新经典星座 + 新星宿
+        chooseShowcase(time);
+    }
+
+    function updateBatchState(time) {
+        if (incomingStart >= 0) {
+            const totalIn = BATCH_FADE_IN + BATCH_STAGGER * 5;
+            if (time - incomingStart >= totalIn) {
+                incomingStart = -1;
                 batchAlpha = 1;
+            } else {
+                // overall 进度用于命中检测的阈值（单个星座的可见度见 batchItemAlpha）
+                batchAlpha = smoothStep(clamp((time - incomingStart) / BATCH_FADE_IN, 0, 1));
             }
         } else {
             batchAlpha = 1;
         }
+
+        if (outgoing.length) {
+            const totalOut = BATCH_OUT_LEAD + BATCH_FADE_OUT + BATCH_STAGGER * 5;
+            if (time - outgoingStart >= totalOut) {
+                outgoing = [];
+                outgoingStart = -1;
+            }
+        }
+    }
+
+    // 单个星座此帧的可见度：新批次错峰淡入，旧批次错峰淡出
+    function batchItemAlpha(time, index, isOutgoing) {
+        if (isOutgoing) {
+            const p = clamp((time - outgoingStart - BATCH_OUT_LEAD - index * BATCH_STAGGER) / BATCH_FADE_OUT, 0, 1);
+            return 1 - smoothStep(p);
+        }
+        if (incomingStart < 0) { return 1; }
+        const p = clamp((time - incomingStart - index * BATCH_STAGGER) / BATCH_FADE_IN, 0, 1);
+        return smoothStep(p);
     }
 
     function drawConstellations(time, dt) {
@@ -773,8 +817,8 @@
             touchHoverId = null;
         }
 
-        // 每隔一分钟：旧批次淡出→切换下一批 4+1 星座和下一宿→新批次淡入，
-        // 同时随机强调一个不同于上次的星座或星宿约 8 秒
+        // 每 40 秒开始一轮星座轮换：旧的错峰淡出、新的同时错峰淡入（交叉淡化，无空档），
+        // 并随机强调一个不同于上次的星座或星宿约 8 秒
         if (showcaseClockStart === null) {
             showcaseClockStart = time;
             nextShowcaseAt = time + SHOWCASE_FIRST_DELAY;
@@ -783,15 +827,14 @@
             if (showcaseEvents === 0) {
                 // 第一次只做随机高亮，保留页面初始这一批星座和星宿
                 chooseShowcase(time);
-            } else if (batchTransitionPhase === null) {
-                // 之后每分钟开始一次淡出→换批→淡入过渡
-                batchTransitionPhase = 'out';
-                batchTransitionStart = time;
+            } else if (incomingStart < 0) {
+                // 之后每 40 秒：新旧两批交叉淡化，旧星座还没完全消失时新星座已经在显现
+                beginBatchCrossfade(time);
             }
             nextShowcaseAt = time + SHOWCASE_INTERVAL;
             showcaseEvents++;
         }
-        updateBatchTransition(time);
+        updateBatchState(time);
 
         const hoveredId = mouseHoverId !== null ? mouseHoverId : touchHoverId;
         const featuredId = hoveredId !== null
@@ -814,11 +857,20 @@
         const labelSize = clamp(width * 0.0095, 10.5, 14.5);
         const ease = dt > 0 ? Math.min(1, dt / 170) : 0.2;
         ctx.save();
-        const items = allSkyPatterns();
+        const currentItems = allSkyPatterns();
+        const outItems = outgoing;
+        const totalItems = currentItems.length + outItems.length;
 
-        for (let i = 0; i < items.length; i++) {
-            const c = items[i];
-            const targetHighlight = c.id === featuredId ? 1 : 0;
+        for (let k = 0; k < totalItems; k++) {
+            const isOutgoing = k >= currentItems.length;
+            const localIndex = isOutgoing ? k - currentItems.length : k;
+            const c = isOutgoing ? outItems[localIndex] : currentItems[localIndex];
+            // 本帧这个星座自己的可见度：新批次错峰淡入，旧批次错峰淡出，两者同时出现在画面上
+            const itemAlpha = batchItemAlpha(time, localIndex, isOutgoing);
+            if (itemAlpha <= 0.004) { continue; }
+
+            // 旧批次不再接受高亮，让它在淡出时慢慢恢复普通亮度
+            const targetHighlight = (!isOutgoing && c.id === featuredId) ? 1 : 0;
             c.highlight += (targetHighlight - c.highlight) * ease;
             if (Math.abs(c.highlight - targetHighlight) < 0.002) { c.highlight = targetHighlight; }
             const hl = clamp(c.highlight, 0, 1);
@@ -826,7 +878,7 @@
 
             // 默认是循环明灭的虚线；被鼠标/手指碰到或自动高亮时，间隙收拢成实线
             const lineVisibility = Math.max(lineBlink, hl);
-            if (batchAlpha > 0.006 && lineVisibility > 0.012) {
+            if (itemAlpha > 0.006 && lineVisibility > 0.012) {
                 ctx.globalAlpha = 1;
                 ctx.lineWidth = clamp(c.size * 0.0042, 0.55, 1.05) * (1 + hl * 0.75);
                 ctx.lineCap = 'round';
@@ -836,7 +888,7 @@
                 else { ctx.setLineDash([dash, Math.max(0.6, gap)]); }
                 const lineR = Math.round(168 + hl * 48);
                 const lineG = Math.round(198 + hl * 32);
-                const lineAlpha = ((0.11 + flow * 0.035) * lineBlink + hl * 0.5) * batchAlpha * starsFade;
+                const lineAlpha = ((0.11 + flow * 0.035) * lineBlink + hl * 0.5) * itemAlpha * starsFade;
                 ctx.strokeStyle = 'rgba(' + lineR + ',' + lineG + ',255,' + lineAlpha.toFixed(3) + ')';
                 ctx.beginPath();
                 for (let j = 0; j < c.lines.length; j++) {
@@ -853,7 +905,7 @@
             for (let j = 0; j < c.stars.length; j++) {
                 const star = c.stars[j];
                 const breathe = 0.5 + 0.5 * Math.sin(time * star.twinkleSpeed + star.phase);
-                const alpha = clamp(star.alpha * (0.55 + 0.28 * breathe + 0.1 * flow + hl * 0.15) * batchAlpha, 0, 1);
+                const alpha = clamp(star.alpha * (0.55 + 0.28 * breathe + 0.1 * flow + hl * 0.15) * itemAlpha, 0, 1);
                 const haloSize = star.haloSize * (0.9 + breathe * 0.2) * (1 + hl * 0.55);
                 ctx.globalAlpha = clamp(alpha * star.haloAlpha * (1 + hl * 0.9) * starsFade, 0, 1);
                 ctx.drawImage(star.color.glow, star.x - haloSize / 2, star.y - haloSize / 2, haloSize, haloSize);
@@ -874,7 +926,7 @@
             }
 
             // 默认隐藏名称，只在悬停、触摸或自动切换高亮时淡入显示
-            const labelVis = hl * batchAlpha * starsFade;
+            const labelVis = hl * itemAlpha * starsFade;
             if (labelVis > 0.015) {
                 const fontSize = labelSize * (0.96 + hl * 0.12);
                 const labelText = c.group ? c.name + ' · ' + c.group : c.name;
@@ -1488,6 +1540,7 @@
         buildStars();
         buildWanderers();
         buildConstellations();
+        resetBatchTransition();   // 尺寸变化重建星座后，丢弃旧批次与过渡状态，避免残留旧坐标的星图
         buildSnow();
         meteors = [];
         nextMeteorAt = null;
@@ -1523,7 +1576,25 @@
     window.NewYearSky = {
         setStarsHidden: setStarsHidden,
         toggleStars: function () { return setStarsHidden(!starsHidden); },
-        isStarsHidden: function () { return starsHidden; }
+        isStarsHidden: function () { return starsHidden; },
+        // 调试 / 自测用：只读查看当前星座批次与换批过渡进度（不参与页面逻辑）
+        getBatchState: function (now) {
+            const t = typeof now === 'number' ? now : performance.now();
+            const current = allSkyPatterns();
+            return {
+                ids: current.map(c => c.id),
+                outgoingIds: outgoing.map(c => c.id),
+                incomingAlphas: current.map((c, i) => batchItemAlpha(t, i, false)),
+                outgoingAlphas: outgoing.map((c, i) => batchItemAlpha(t, i, true)),
+                batchAlpha: batchAlpha,
+                nextShowcaseAt: nextShowcaseAt,
+                nextSwitchAt: nextShowcaseAt + (showcaseEvents === 0 ? SHOWCASE_INTERVAL : 0),
+                showcaseInterval: SHOWCASE_INTERVAL,
+                fadeIn: BATCH_FADE_IN,
+                fadeOut: BATCH_FADE_OUT,
+                stagger: BATCH_STAGGER
+            };
+        }
     };
 
     function frame(now) {

@@ -1,6 +1,0 @@
-# 工作目录 / 工具缓存（不属于网站运行文件）
-.workbuddy/
-node_modules/
-*.log
-.DS_Store
-Thumbs.db

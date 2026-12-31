@@ -354,6 +354,11 @@
                             <label class="long-exposure-label">打开快门</label>
                             <input class="long-exposure" type="checkbox">
                         </div>
+                        <!-- 帧率自检开关：手机微信里不用改网址，勾选即可显示/隐藏帧率面板 -->
+                        <div class="form-option form-option--checkbox">
+                            <label class="perf-hud-label">帧率自检</label>
+                            <input class="perf-hud-toggle" type="checkbox">
+                        </div>
                     </form>
                 </div>
             </div>
@@ -372,7 +377,7 @@
 
     <!-- ========== 引入烟花核心库和逻辑 ========== -->
     <script src="js/fscreen.js"></script>           <!-- 全屏控制库 -->
-    <script src="js/stage.js"></script>             <!-- 舞台/场景库 -->
+    <script src="js/stage.js?v=20261231"></script>  <!-- 舞台/场景库（?v= 用于避开微信旧脚本缓存） -->
     <script src="js/MyMath.js"></script>            <!-- 数学工具 -->
     <script src="js/script.js"></script>            <!-- 烟花主逻辑 -->
     <script src="js/sky-patterns.js"></script>      <!-- 真实星表生成的星座与二十八宿精确图形 -->

@@ -204,15 +204,26 @@ const PerfGovernor = (function PerfGovernorFactory(window) {
 })(window);
 if (window) { window.NewYearPerf = PerfGovernor; }
 
-/* 档位自检面板：在地址后加 ?perf=1 时显示（例如 https://xxx.github.io/newyearbest/?perf=1）
+/* 档位自检面板：在地址后加 ?perf=1 时显示（也兼容 #perf=1、?perf=true，
+   以及微信转发后追加 #wechat_redirect 的情况）；
+   手机微信里也可以在页面“设置”菜单勾选“帧率自检”随时开关。
    显示内容：当前目标帧率、判定原因及其含义、设备线索（CPU 核数 / 内存）、实时渲染帧率、
              平均帧间隔 / 单帧主线程耗时 / rAF 原生节奏、切换次数与最近一次切换的触发条件。
-   不带参数时不会创建任何 DOM 节点，也不影响点击、长按等交互（面板 pointer-events: none）。 */
+   未开启时不创建任何 DOM 节点，也不影响点击、长按等交互（面板 pointer-events: none）。 */
 (function initPerfHud(window, document) {
     'use strict';
-    if (!window.NewYearPerf || !document) { return; }
-    var search = window.location.search || '';
-    if (!/[?&]perf=1(&|$)/.test(search)) { return; }
+    var perf = window.NewYearPerf;
+    if (!perf || !document) { return; }
+
+    /* URL 是否要求显示自检面板：
+       - ?perf=1 / ?perf=true / ?perf=on（参数后面跟 & / # / 结尾都算）
+       - #perf=1（哈希写法，手动输入方便，也不怕转发时查询参数丢失）
+       - 兼容微信转发后追加的 #wechat_redirect 等尾巴 */
+    function urlWantsHud() {
+        if (!window.location) { return false; }
+        var raw = (window.location.search || '') + '&' + (window.location.hash || '');
+        return /[?&#]perf=(1|true|on)(?:[&#]|$)/i.test(raw);
+    }
 
     function reasonText(reason, cores, memory) {
         if (reason === 'static-high') { return '性能线索良好，默认 60fps 起步'; }
@@ -232,52 +243,111 @@ if (window) { window.NewYearPerf = PerfGovernor; }
         return (Math.round(v * 10) / 10).toFixed(1) + 'ms';
     }
 
-    function mount() {
-        if (document.getElementById('perf-hud')) { return; }
-        var el = document.createElement('div');
-        el.id = 'perf-hud';
-        el.style.cssText = [
-            'position:fixed', 'left:8px', 'top:8px', 'z-index:9999',
-            'padding:7px 10px', 'border-radius:8px',
-            'background:rgba(4,10,18,0.74)', 'border:1px solid rgba(130,220,255,0.35)',
-            'color:#d9f4ff', 'font:12px/1.6 ui-monospace,Menlo,Consolas,monospace',
-            'white-space:pre', 'pointer-events:none', 'letter-spacing:0.2px',
-            'max-width:calc(100vw - 24px)', 'box-shadow:0 2px 10px rgba(0,0,0,0.35)',
-            'text-align:left'
-        ].join(';');
-        el.textContent = '档位自检加载中…';
-        document.body.appendChild(el);
-
-        var first = window.NewYearPerf.getStats();
-        var lastFrames = first.frames || 0;
-        var lastAt = Date.now();
-        function update() {
-            var st = window.NewYearPerf.getStats();
-            var now = Date.now();
-            var dt = now - lastAt;
-            var fps = dt > 0 ? (st.frames - lastFrames) * 1000 / dt : 0;
-            lastFrames = st.frames;
-            lastAt = now;
-            var sw = st.lastSwitch
-                ? st.lastSwitch.from + '→' + st.lastSwitch.to + 'fps（第 ' + st.lastSwitch.at + ' 秒，' + st.lastSwitch.why + '）'
-                : '无';
-            el.textContent = [
-                '档位自检（?perf=1）',
-                '目标帧率：' + st.targetFps + 'fps',
-                '判定原因：' + st.reason,
-                '原因说明：' + reasonText(st.reason, st.cores, st.memory),
-                '设备线索：CPU ' + (st.cores ? st.cores + ' 核' : '未知') + ' · 内存 ' + (st.memory ? st.memory + 'GB' : '未知'),
-                '实测渲染：' + (fps > 0.5 ? fps.toFixed(1) + 'fps' : '—'),
-                '帧间隔 ' + fmt(st.avgInterval) + ' ｜ 单帧 ' + fmt(st.avgWork) + ' ｜ rAF ' + fmt(st.avgRaf),
-                '切换次数：' + st.switches + ' ｜ 最近切换：' + sw
-            ].join('\n');
-        }
-        update();                    // 挂载后立刻显示一次，不用等第一个 500ms
-        setInterval(update, 500);
+    function syncCheckbox(on) {
+        var cb = document.querySelector ? document.querySelector('.perf-hud-toggle') : null;
+        if (cb && cb.checked !== on) { cb.checked = on; }
     }
 
-    if (document.body) { mount(); }
-    else if (document.addEventListener) { document.addEventListener('DOMContentLoaded', mount); }
+    var el = null;
+    var timer = 0;
+    var visible = false;
+    var lastFrames = 0;
+    var lastAt = 0;
+
+    function build() {
+        if (el) { return el; }
+        el = document.createElement('div');
+        el.id = 'perf-hud';
+        el.style.cssText = [
+            'position:fixed',
+            'left:calc(8px + env(safe-area-inset-left, 0px))',
+            'top:calc(8px + env(safe-area-inset-top, 0px))',
+            'z-index:2147483000',
+            'padding:7px 10px', 'border-radius:8px',
+            'background:rgba(4,10,18,0.78)', 'border:1px solid rgba(130,220,255,0.35)',
+            'color:#d9f4ff', 'font:13px/1.6 ui-monospace,Menlo,Consolas,monospace',
+            'white-space:pre', 'pointer-events:none', 'letter-spacing:0.2px',
+            'max-width:calc(100vw - 16px)', 'box-shadow:0 2px 10px rgba(0,0,0,0.35)',
+            'text-align:left', 'box-sizing:border-box'
+        ].join(';');
+        el.textContent = '档位自检加载中…';
+        (document.body || document.documentElement).appendChild(el);
+        return el;
+    }
+
+    function render() {
+        if (!el) { return; }
+        var st = perf.getStats();
+        var now = Date.now();
+        var dt = now - lastAt;
+        var fps = dt > 0 ? (st.frames - lastFrames) * 1000 / dt : 0;
+        lastFrames = st.frames;
+        lastAt = now;
+        var sw = st.lastSwitch
+            ? st.lastSwitch.from + '→' + st.lastSwitch.to + 'fps（第 ' + st.lastSwitch.at + ' 秒，' + st.lastSwitch.why + '）'
+            : '无';
+        el.textContent = [
+            '档位自检 v2（?perf=1）',
+            '目标帧率：' + st.targetFps + 'fps',
+            '判定原因：' + st.reason,
+            '原因说明：' + reasonText(st.reason, st.cores, st.memory),
+            '设备线索：CPU ' + (st.cores ? st.cores + ' 核' : '未知') + ' · 内存 ' + (st.memory ? st.memory + 'GB' : '未知'),
+            '实测渲染：' + (fps > 0.5 ? fps.toFixed(1) + 'fps' : '—'),
+            '帧间隔 ' + fmt(st.avgInterval) + ' ｜ 单帧 ' + fmt(st.avgWork) + ' ｜ rAF ' + fmt(st.avgRaf),
+            '切换次数：' + st.switches + ' ｜ 最近切换：' + sw
+        ].join('\n');
+    }
+
+    function showHud() {
+        if (!document.body && !document.documentElement) { return; }
+        build();
+        syncCheckbox(true);
+        if (visible) { return; }
+        visible = true;
+        var st0 = perf.getStats();
+        lastFrames = st0.frames || 0;
+        lastAt = Date.now();
+        render();                    // 挂载后立刻显示一次，不用等第一个 500ms
+        if (timer) { clearInterval(timer); }
+        timer = setInterval(render, 500);
+    }
+
+    function hideHud() {
+        if (el && el.parentNode) { el.parentNode.removeChild(el); }
+        el = null;
+        if (timer) { clearInterval(timer); timer = 0; }
+        visible = false;
+        syncCheckbox(false);
+    }
+
+    function toggleHud() {
+        if (visible) { hideHud(); } else { showHud(); }
+        return visible;
+    }
+
+    // 对外暴露开关，便于在控制台或“设置”菜单里调用
+    perf.showHud = showHud;
+    perf.hideHud = hideHud;
+    perf.toggleHud = toggleHud;
+    perf.isHudVisible = function () { return visible; };
+    perf.hudUrlRequested = urlWantsHud;
+
+    function bindToggle() {
+        var cb = document.querySelector ? document.querySelector('.perf-hud-toggle') : null;
+        if (!cb || cb.__perfBound) { return; }
+        cb.__perfBound = true;
+        cb.addEventListener('change', function () {
+            if (cb.checked) { showHud(); } else { hideHud(); }
+        });
+    }
+
+    function boot() {
+        bindToggle();
+        if (urlWantsHud()) { showHud(); }
+    }
+
+    if (document.body) { boot(); }
+    else if (document.addEventListener) { document.addEventListener('DOMContentLoaded', boot); }
 })(window, document);
 
 const Ticker = (function TickerFactory(window) {
